@@ -153,10 +153,20 @@ class ResultController extends Controller
         // ===== 6. Calculate each student's result =====
         $studentResults = [];
 
+        $maxBySubject = $schedules->pluck('max_marks', 'subject_id'); // subject_id => schedule max marks
+
         foreach ($enrollments as $enrollment) {
             $marksForStudent = $allMarks->get($enrollment->id, collect());
             $obtainedMarks = $marksForStudent->sum('marks_obtained');
-            $percentage = $totalMaxMarks > 0 ? round(($obtainedMarks / $totalMaxMarks) * 100, 2) : 0;
+
+            // Total = max marks of the subjects that have a marks row for THIS student (blank mark = 0, subject still counts);
+            // no rows at all = full schedule total (old behaviour)
+            $studentMaxMarks = $marksForStudent->isNotEmpty()
+                ? $marksForStudent->sum(fn ($m) => (float) ($maxBySubject[$m->subject_id] ?? 0))
+                : $totalMaxMarks;
+
+            // old: $percentage = $totalMaxMarks > 0 ? round(($obtainedMarks / $totalMaxMarks) * 100, 2) : 0;
+            $percentage = $studentMaxMarks > 0 ? round(($obtainedMarks / $studentMaxMarks) * 100, 2) : 0;
 
             // Grade lookup
             $grade = $grades->first(function ($g) use ($percentage) {
@@ -167,7 +177,7 @@ class ResultController extends Controller
 
             $studentResults[] = [
                 'enrollment_id' => $enrollment->id,
-                'total_marks' => $totalMaxMarks,
+                'total_marks' => $studentMaxMarks, // old: $totalMaxMarks
                 'obtained_marks' => $obtainedMarks,
                 'percentage' => $percentage,
                 'grade_id' => $grade->id ?? null,
