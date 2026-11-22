@@ -142,6 +142,9 @@
                     </div>
                     @endif
 
+                    {{-- Extra Sections: shown for Modern / Formal only (JS syncExtras(), Add + Edit), hidden for Classic.
+                         The inputs always stay in the form so Edit loads a saved template's values and Update sends them back unchanged. New template = OFF --}}
+                    <div class="d-none" id="marksheetExtrasBlock">
                     <hr>
                     <h6 class="fw-semi-bold text-primary">Extra Sections (Modern and Formal)</h6>
                     @foreach([
@@ -151,11 +154,13 @@
                     'show_parent_sign' => 'Parent / Guardian signature',
                     ] as $field => $label)
                     <div class="form-check form-switch mb-1">
-                        <input class="form-check-input" type="checkbox" name="{{ $field }}" id="{{ $field }}_toggle" checked>
+                        {{-- old: ... id="{{ $field }}_toggle" checked> --}}
+                        <input class="form-check-input" type="checkbox" name="{{ $field }}" id="{{ $field }}_toggle">
                         <label class="form-check-label" for="{{ $field }}_toggle">{{ $label }}</label>
                     </div>
                     @endforeach
                     <small class="text-muted">The Classic design does not use these.</small>
+                    </div>
 
                     <hr>
                     <h6 class="fw-semi-bold text-primary">Fields to Show</h6>
@@ -281,6 +286,7 @@
             'show_subject_details', 'show_summary_boxes', 'show_grade_scale', 'show_parent_sign'
         ];
         const brandingToggles = ['show_school_logo', 'show_head_signature', 'show_stamp'];
+        const marksheetExtras = ['show_subject_details', 'show_summary_boxes', 'show_grade_scale', 'show_parent_sign']; // hidden, OFF for a new template
         const imageFields = ['header_image', 'left_logo', 'right_logo', 'left_sign', 'middle_sign', 'right_sign', 'background_image'];
         const THEME_PRIMARY = @json($themePrimary);
         const THEME_ACCENT = @json($themeAccent);
@@ -377,6 +383,13 @@
             });
         });
 
+        // Extra Sections: only Modern / Formal use them, so the block shows for those two designs (Classic = hidden). Inputs always stay in the form
+        function syncExtras() {
+            $('#marksheetExtrasBlock').toggleClass('d-none', ($('input[name="design"]:checked').val() || 'classic') === 'classic');
+        }
+        $('input[name="design"]').on('change', syncExtras);
+        syncExtras();
+
         $('#marksheetTemplateForm').on('input change', schedulePreview);
         $('#orientation').on('change', fitPreview); // orientation badle to page box turant naye size par
         $(window).on('resize', fitPreview);
@@ -395,7 +408,9 @@
             $('#saveBtn').text('Save');
             $('#cancelEditBtn').addClass('d-none');
             // old: sirf branding switches on, baqi off. Ab naye template mein saare Fields to Show bhi on
-            toggleFields.forEach(f => $(`#${f}_toggle`).prop('checked', true));
+            // old: toggleFields.forEach(f => $(`#${f}_toggle`).prop('checked', true));
+            toggleFields.forEach(f => $(`#${f}_toggle`).prop('checked', !marksheetExtras.includes(f)));
+            syncExtras();
             $('[id$="_preview"]').html('');
             Object.keys(pendingUrls).forEach(function(k) { URL.revokeObjectURL(pendingUrls[k]); delete pendingUrls[k]; });
             $('#use_theme_color').prop('checked', true);
@@ -475,6 +490,7 @@
                 toggleFields.forEach(f => $(`#${f}_toggle`).prop('checked', !!data[f]));
 
                 $(`input[name="design"][value="${data.design || 'classic'}"]`).prop('checked', true);
+                syncExtras(); // Edit: show the Extra Sections block when the saved design is Modern / Formal
                 $('#orientation').val(data.orientation || 'portrait');
                 $('#use_theme_color').prop('checked', !data.primary_color && !data.accent_color);
                 syncColors();
