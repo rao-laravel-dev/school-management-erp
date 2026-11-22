@@ -1,6 +1,7 @@
 {{-- Shared signature row for the new designs. $template, $branding, $labels = ['left' => ..., 'middle' => ..., 'right' => ...].
      Right slot = head of school (site signature + name + title) when the template shows it, else the template's right sign + label. Stamp sits in the middle slot. --}}
-<div class="ep-sign-row {{ $template->show_parent_sign ? 'four' : '' }}">
+{{-- old: <div class="ep-sign-row {{ $template->show_parent_sign ? 'four' : '' }}"> --}}
+<div class="ep-sign-row {{ $template->show_parent_sign ? 'four' : '' }} {{ $template->show_head_signature ? 'two-line' : '' }}">
     <div class="ep-sign-block">
         @if($template->left_sign)
         <img class="ep-sign-img" data-preview-img="left_sign" src="{{ $template->imageUrl('left_sign') }}" alt="">

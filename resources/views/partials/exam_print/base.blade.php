@@ -59,6 +59,8 @@
     .ep-sign-img { display: block; margin: 0 auto 1mm; max-height: 15mm; max-width: 45mm; object-fit: contain; }
     .ep-stamp { display: block; margin: 0 auto 1mm; max-height: 22mm; max-width: 22mm; object-fit: contain; }
     .ep-sign-line { border-top: .3mm solid #333; padding-top: 1mm; margin-top: 1mm; }
+    /* Head signature ON: the Principal label has 2 lines (name + title). All labels get the same 2 line height (row is bottom aligned), so the lines stay level */
+    .ep-sign-row.two-line .ep-sign-line { min-height: calc(2.4em + 1.4mm); }
     .ep-footer-text { text-align: center; font-size: 8.5pt; color: #555; }
 
     /* landscape: less height, so smaller header / photo and a 3 column student block */

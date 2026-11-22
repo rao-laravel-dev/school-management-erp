@@ -3,7 +3,16 @@
     .marksheet {
         position: relative;
         width: 100%;
-        min-height: {{ $orientation === 'landscape' ? '189mm' : '277mm' }};
+        /* T346 R2: the sheet is never wider than the printable page (A4 minus the 10mm margin). On screen it used to be as wide as the browser window,
+           so the school-name fit script measured a wider box than the print layout has and the name was cut off when printed. Print width is unchanged */
+        max-width: {{ $orientation === 'landscape' ? '277mm' : '190mm' }};
+        margin: 0 auto;
+        /* old: min-height: {{ $orientation === 'landscape' ? '189mm' : '277mm' }}; (footer followed the table, so it moved with the subject count)
+           Now a fixed A4 page box (1mm less than the full height so no blank 2nd page) + flex column; the signature/footer block is pushed down with margin-top:auto, same as Modern */
+        height: {{ $orientation === 'landscape' ? '188mm' : '276mm' }};
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
         padding: 10mm;
         page-break-after: always;
         @if($template->background_image && !str_starts_with((string) $template->imageUrl('background_image'), 'data:')) background-image: url('{{ $template->imageUrl('background_image') }}');
@@ -156,7 +165,12 @@
     .sign-row {
         display: flex;
         justify-content: space-between;
-        margin-top: 40px;
+        /* T346 R2: bottom aligned, so a tall stamp / signature image cannot push one label line lower than the others (no images = same as before) */
+        align-items: flex-end;
+        /* old: margin-top: 40px; (auto = pinned to the bottom of the page box) */
+        margin-top: auto;
+        padding-top: 40px;
+        flex: none;
     }
 
     .sign-block {
@@ -180,12 +194,49 @@
         font-size: 12px;
     }
 
+    /* Head signature ON: the Principal label has 2 lines (name + title); all three labels get the same 2 line height so the three lines stay level */
+    .sign-row.two-line .sign-line {
+        min-height: calc(2.4em + 5px);
+    }
+
     .footer-text {
         text-align: center;
         font-size: 11px;
         color: #555;
         margin-top: 20px;
     }
+
+    /* T346 R2: Classic fits ONE page. Landscape has only ~169mm of height (portrait ~257mm), so it gets a compact layout; many subjects get tighter rows.
+       Portrait with up to 10 subjects is unchanged (none of these rules apply) */
+    .marksheet.landscape .school-name { font-size: 28px; }
+    .marksheet.landscape .exam-name { font-size: 18px; }
+    .marksheet.landscape .exam-center { font-size: 14px; }
+    .marksheet.landscape .student-info { margin-bottom: 6px; }
+    .marksheet.landscape .student-info table { display: block; flex: 1; }
+    .marksheet.landscape .student-info table tbody { display: grid; grid-template-columns: repeat(3, auto); column-gap: 8mm; justify-content: start; }
+    .marksheet.landscape .student-info table tr { display: flex; }
+    .marksheet.landscape .student-photo { width: 70px; height: 80px; }
+    .marksheet.landscape .body-text { margin-bottom: 6px; line-height: 1.3; }
+    .marksheet.landscape table.marks-table { margin-bottom: 6px; }
+    .marksheet.landscape table.marks-table th,
+    .marksheet.landscape table.marks-table td { padding: 3px 8px; }
+    .marksheet.landscape table.summary-table { margin-bottom: 6px; }
+    .marksheet.landscape table.summary-table td { padding: 3px 8px; }
+    /* old: .marksheet.landscape .sign-row { margin-top: 14px; } */
+    .marksheet.landscape .sign-row { padding-top: 14px; }
+    .marksheet.landscape .sign-block img { max-height: 34px; }
+    .marksheet.landscape .sign-block img.stamp-img { max-height: 45px; }
+    .marksheet.landscape .sign-line { margin-top: 8px; }
+    .marksheet.landscape .footer-text { margin-top: 6px; }
+
+    .marksheet.lv1 table.marks-table th, .marksheet.lv1 table.marks-table td { padding: 3px 6px; font-size: 11.5px; }
+    .marksheet.lv2 table.marks-table th, .marksheet.lv2 table.marks-table td { padding: 1px 4px; font-size: 10.5px; }
+    /* lv3 = landscape with more than 12 subjects: smallest text, no photo */
+    .marksheet.lv3 table.marks-table th, .marksheet.lv3 table.marks-table td { padding: 0 4px; font-size: 9.5px; }
+    .marksheet.lv3 table.summary-table td { padding: 1px 6px; font-size: 11px; }
+    .marksheet.lv3 .student-photo { display: none; }
+    .marksheet.lv3 .student-info table td { font-size: 11px; padding: 1px 6px 1px 0; }
+    .marksheet.lv3 .body-text { font-size: 11px; margin-bottom: 4px; }
 </style>
 
 {{-- Live preview only: same A4 page box (printable area) as Modern / Formal so the preview scales the same way. Print output is untouched. --}}
@@ -203,7 +254,9 @@
     $result = $sheet['result'];
     $subjects = $sheet['subjects'];
 @endphp
-<div class="marksheet">
+{{-- old: <div class="marksheet"> --}}
+{{-- extras = true: tighter subject limits (Classic carries more content than Modern / Formal) --}}
+<div class="marksheet {{ $orientation }} {{ \App\Services\PrintDesignService::fitLevel(count($subjects), $orientation, true) }}">
 
     @if($template->header_image)
     <img src="{{ $template->imageUrl('header_image') }}" data-preview-img="header_image" class="header-image">
@@ -422,7 +475,8 @@
     <div class="footer-text">{{ $template->footer_text }}</div>
     @endif
     @if($template->printing_date)
-    <div class="footer-text">Printed on: {{ \Carbon\Carbon::parse($template->printing_date)->format('d-m-Y') }}</div>
+    {{-- old: \Carbon\Carbon::parse($template->printing_date)->format('d-m-Y') (stale date saved on the template) --}}
+    <div class="footer-text">Printed on: {{ now()->format('d-m-Y') }}</div>
     @endif
 
 </div>

@@ -39,7 +39,8 @@
         <div class="ep-footer-text">{{ $template->footer_text }}</div>
         @endif
         @if($template->printing_date)
-        <div class="ep-footer-text">Printed on: {{ \Carbon\Carbon::parse($template->printing_date)->format('d-m-Y') }}</div>
+        {{-- old: \Carbon\Carbon::parse($template->printing_date)->format('d-m-Y') (stale date saved on the template) --}}
+        <div class="ep-footer-text">Printed on: {{ now()->format('d-m-Y') }}</div>
         @endif
     </div>
 </div>
