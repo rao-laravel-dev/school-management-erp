@@ -325,6 +325,7 @@
             <tr>
                 <th>Subject</th>
                 <th>Total Marks</th>
+                <th>Pass Marks</th>{{-- T346 R2 plain marksheet: Pass column --}}
                 <th>Obtained Marks</th>
                 @if($template->show_remark)
                 <th>Remark</th>
@@ -332,12 +333,14 @@
             </tr>
         </thead>
         <tbody>
-            @php $colspan = $template->show_remark ? 4 : 3; @endphp
+            {{-- old: $colspan = $template->show_remark ? 4 : 3; (before the Pass column) --}}
+            @php $colspan = $template->show_remark ? 5 : 4; @endphp
             @forelse($subjects as $mark)
             <tr>
                 <td>{{ $mark->subject->name ?? '-' }}</td>
                 {{-- old: ExamSchedule query per row; the controller already puts max_marks on every mark --}}
                 <td>{{ $mark->max_marks ?? '-' }}</td>
+                <td>{{ $mark->passing_marks ?? '-' }}</td>
                 <td>{{ $mark->marks_obtained ?? '-' }}</td>
                 @if($template->show_remark)
                 <td>{{ $loop->first ? ($result->grade->remark ?? '-') : '' }}</td>
@@ -352,7 +355,9 @@
         <tfoot>
             <tr class="totals-row">
                 <td><strong>Total</strong></td>
-                <td><strong>{{ $result->total_marks ?? '-' }}</strong></td>
+                {{-- old: {{ $result->total_marks ?? '-' }} (every scheduled subject, e.g. 500 for a student with 2 subjects) --}}
+                <td><strong>{{ \App\Services\PrintDesignService::sheetTotal($subjects, $result) ?? '-' }}</strong></td>
+                <td>-</td>
                 <td><strong>{{ $result->obtained_marks ?? '-' }}</strong></td>
                 @if($template->show_remark)
                 <td>-</td>
@@ -367,14 +372,20 @@
             <td class="value-cell">{{ ($result->obtained_marks ?? null) ? strtoupper(\App\Services\PrintDesignService::numberToWords($result->obtained_marks)) : '-' }}</td>
             <td class="label-cell">Percentage</td>
             <td class="value-cell">{{ $result->percentage ?? '-' }}%</td>
+            {{-- old (T346 R2: plain marksheet has no Grade; Status is now "Result" + Position):
             <td class="label-cell">Grade</td>
             <td class="value-cell">{{ $result->grade->grade_name ?? '-' }}</td>
             <td class="label-cell">Status</td>
+            <td class="value-cell">{{ $result->status ?? '-' }}</td> --}}
+            <td class="label-cell">Result</td>
             <td class="value-cell">{{ $result->status ?? '-' }}</td>
+            <td class="label-cell">Position</td>
+            <td class="value-cell">{{ \App\Services\PrintDesignService::positionText($result, $sheet['total_students'] ?? null) }}</td>
         </tr>
     </table>
 
-    <div class="sign-row">
+    {{-- old: <div class="sign-row"> --}}
+    <div class="sign-row {{ $template->show_head_signature ? 'two-line' : '' }}">
         <div class="sign-block">
             @if($template->left_sign)
             <img src="{{ $template->imageUrl('left_sign') }}" data-preview-img="left_sign">

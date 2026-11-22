@@ -150,7 +150,8 @@ class PrintMarksheetController extends Controller
 
             // Position is "rank / students with a result in the same class-section for this exam"
             $totalStudents = null;
-            if ($template->show_summary_boxes && $result) {
+            // old: if ($template->show_summary_boxes && $result) { (T346 R2: the plain marksheet line shows Position too)
+            if ($result) {
                 $key = $result->class_id . '-' . $result->section_id;
                 $sizes[$key] ??= Result::where('exam_id', $exam->id)->where('class_id', $result->class_id)->where('section_id', $result->section_id)->count();
                 $totalStudents = $sizes[$key];

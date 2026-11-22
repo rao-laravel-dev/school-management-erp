@@ -113,6 +113,29 @@ class PrintDesignService
         return '-';
     }
 
+    // Total marks of a printed sheet = max marks of the subject rows printed (T346 bug b: results.total_marks used to be every
+    // scheduled subject, e.g. 500 for a student with 2 subjects); no numeric rows = the stored result total
+    public static function sheetTotal($subjects, $result)
+    {
+        $max = collect($subjects)->map(fn ($m) => $m->max_marks ?? null)->filter(fn ($v) => is_numeric($v));
+
+        if ($max->isEmpty()) {
+            return $result->total_marks ?? null;
+        }
+
+        $sum = $max->sum(fn ($v) => (float) $v);
+
+        return fmod($sum, 1.0) == 0.0 ? (int) $sum : round($sum, 2);
+    }
+
+    // Position text "rank / students"; '-' when there is no rank
+    public static function positionText($result, $totalStudents): string
+    {
+        $position = $result->position ?? null;
+
+        return $position ? $position . ($totalStudents ? ' / ' . $totalStudents : '') : '-';
+    }
+
     // Signature / head / school stamp missing in Site Settings? (for the hint on the template page)
     public static function missingBranding(SiteSetting $site): bool
     {
@@ -139,6 +162,11 @@ class PrintDesignService
             '[section]'       => $enrollment->section->name ?? '-',
             '[exam_name]'     => $exam->name ?? '-',
         ];
+
+        // "Class [class]" + a class name that already has the word "Class" would print "Class Class 1 A": drop the typed word then
+        if (stripos((string) ($enrollment->schoolClass->name ?? ''), 'class') !== false) {
+            $text = preg_replace('/\bclass\s+(?=\[class\])/i', '', $text);
+        }
 
         return str_replace(array_keys($tokens), array_values($tokens), $text);
     }

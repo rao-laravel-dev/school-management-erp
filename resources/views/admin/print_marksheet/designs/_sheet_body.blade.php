@@ -35,7 +35,10 @@
 @php
     $grades = $sheet['grades'] ?? collect();
     $details = $template->show_subject_details;
-    $colCount = 3 + ($details ? 4 : 0) + ($template->show_remark ? 1 : 0);
+    // old: $colCount = 3 + ($details ? 4 : 0) + ($template->show_remark ? 1 : 0);
+    // T346 R2 plain marksheet: Pass column always (with the details it is part of those 4 columns)
+    $colCount = 4 + ($details ? 3 : 0) + ($template->show_remark ? 1 : 0);
+    $sheetTotal = \App\Services\PrintDesignService::sheetTotal($subjects, $result);
     $wordsText = ($result->obtained_marks ?? null) ? strtoupper(\App\Services\PrintDesignService::numberToWords($result->obtained_marks)) : '-';
     $position = $result->position ?? null;
     $totalStudents = $sheet['total_students'] ?? null;
@@ -45,9 +48,8 @@
         <tr>
             <th class="l">Subject</th>
             <th>Total Marks</th>
-            @if($details)
+            {{-- old: @if($details) Pass Marks @endif (plain marksheet shows it too) --}}
             <th>Pass Marks</th>
-            @endif
             <th>Obtained Marks</th>
             @if($details)
             <th>%</th>
@@ -72,9 +74,7 @@
         <tr>
             <td class="l">{{ $mark->subject->name ?? '-' }}</td>
             <td>{{ $mark->max_marks ?? '-' }}</td>
-            @if($details)
             <td>{{ $mark->passing_marks ?? '-' }}</td>
-            @endif
             <td>{{ $mark->marks_obtained ?? '-' }}</td>
             @if($details)
             <td>{{ $pct !== null ? $pct . '%' : '-' }}</td>
@@ -95,10 +95,9 @@
     <tfoot>
         <tr>
             <td class="l">Total</td>
-            <td>{{ $result->total_marks ?? '-' }}</td>
-            @if($details)
+            {{-- old: {{ $result->total_marks ?? '-' }} --}}
+            <td>{{ $sheetTotal ?? '-' }}</td>
             <td>-</td>
-            @endif
             <td>{{ $result->obtained_marks ?? '-' }}</td>
             @if($details)
             <td>{{ isset($result->percentage) ? $result->percentage . '%' : '-' }}</td>
@@ -125,8 +124,11 @@
 <div class="ep-summary">
     <div><span class="k">Marks In Words</span><span class="v">{{ $wordsText }}</span></div>
     <div><span class="k">Percentage</span><span class="v">{{ $result->percentage ?? '-' }}%</span></div>
+    {{-- old (T346 R2: plain marksheet has no Grade):
     <div><span class="k">Grade</span><span class="v">{{ $result->grade->grade_name ?? '-' }}</span></div>
-    <div><span class="k">Status</span><span class="v">{{ $result->status ?? '-' }}</span></div>
+    <div><span class="k">Status</span><span class="v">{{ $result->status ?? '-' }}</span></div> --}}
+    <div><span class="k">Result</span><span class="v">{{ $result->status ?? '-' }}</span></div>
+    <div><span class="k">Position</span><span class="v">{{ \App\Services\PrintDesignService::positionText($result, $totalStudents) }}</span></div>
 </div>
 @endif
 
