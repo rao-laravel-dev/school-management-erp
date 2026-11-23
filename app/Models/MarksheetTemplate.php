@@ -47,9 +47,15 @@ class MarksheetTemplate extends Model
         'show_summary_boxes',
         'show_grade_scale',
         'show_parent_sign',
+        // T346 background / watermark
+        'background_position',
+        'background_size',
+        'background_opacity',
     ];
 
     protected $casts = [
+        'background_size' => 'integer',
+        'background_opacity' => 'integer',
         'show_subject_details' => 'boolean',
         'show_summary_boxes' => 'boolean',
         'show_grade_scale' => 'boolean',

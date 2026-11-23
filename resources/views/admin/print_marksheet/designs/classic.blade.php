@@ -1,4 +1,6 @@
 {{-- Classic marksheet = the original layout, unchanged. Only additions: optional school logo, head signature + name, school stamp (all off for old templates) --}}
+@php $bgs = \App\Services\PrintDesignService::background($template); @endphp {{-- T346 background / watermark --}}
+@include('partials.exam_print.watermark_css')
 <style>
     .marksheet {
         position: relative;
@@ -15,7 +17,8 @@
         overflow: hidden;
         padding: 10mm;
         page-break-after: always;
-        @if($template->background_image && !str_starts_with((string) $template->imageUrl('background_image'), 'data:')) background-image: url('{{ $template->imageUrl('background_image') }}');
+        {{-- old: @if($template->background_image && !str_starts_with((string) $template->imageUrl('background_image'), 'data:')) (now only the whole-page 100% case; the others use an <img> layer / watermark) --}}
+        @if($bgs['legacy']) background-image: url('{{ $template->imageUrl('background_image') }}');
         background-size: cover;
         background-position: center;
         @endif
@@ -158,6 +161,11 @@
         text-align: center;
     }
 
+    /* T346: Position "1 / 6" stays on one line */
+    table.summary-table td.value-cell.nowrap {
+        white-space: nowrap;
+    }
+
     table.summary-table td.full-row {
         text-align: left;
     }
@@ -256,7 +264,11 @@
 @endphp
 {{-- old: <div class="marksheet"> --}}
 {{-- extras = true: tighter subject limits (Classic carries more content than Modern / Formal) --}}
-<div class="marksheet {{ $orientation }} {{ \App\Services\PrintDesignService::fitLevel(count($subjects), $orientation, true) }}">
+<div class="marksheet {{ $orientation }} {{ \App\Services\PrintDesignService::fitLevel(count($subjects), $orientation, true) }} {{ $bgs['layer'] ? 'has-bg-layer' : '' }}">
+    {{-- T346: whole-page picture with opacity (or a picture picked in the live preview); 100% saved picture stays the CSS background above --}}
+    @if($bgs['layer'])
+    <img class="ep-bg-full" src="{{ $bgs['url'] }}" data-preview-img="background_image" style="opacity: {{ $bgs['alpha'] }};" alt="">
+    @endif
 
     @if($template->header_image)
     <img src="{{ $template->imageUrl('header_image') }}" data-preview-img="header_image" class="header-image">
@@ -373,6 +385,8 @@
     <div class="body-text">{{ $sheet['body_text'] }}</div>
     @endif
 
+    {{-- T346: watermark behind the marks table (Background Position = "Behind marks table") --}}
+    @if($bgs['table'])<div class="ep-wm-box"><img class="ep-wm" src="{{ $bgs['url'] }}" data-preview-img="background_image" style="width: {{ $bgs['size'] }}%; opacity: {{ $bgs['alpha'] }};" alt="">@endif
     <table class="marks-table">
         <thead>
             <tr>
@@ -418,6 +432,7 @@
             </tr>
         </tfoot>
     </table>
+    @if($bgs['table'])</div>@endif
 
     <table class="summary-table">
         <tr>
@@ -433,7 +448,8 @@
             <td class="label-cell">Result</td>
             <td class="value-cell">{{ $result->status ?? '-' }}</td>
             <td class="label-cell">Position</td>
-            <td class="value-cell">{{ \App\Services\PrintDesignService::positionText($result, $sheet['total_students'] ?? null) }}</td>
+            {{-- old: <td class="value-cell"> (a value like "1 / 6" wrapped onto 2 lines) --}}
+            <td class="value-cell nowrap">{{ \App\Services\PrintDesignService::positionText($result, $sheet['total_students'] ?? null) }}</td>
         </tr>
     </table>
 

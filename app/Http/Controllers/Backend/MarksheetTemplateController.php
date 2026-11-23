@@ -59,12 +59,20 @@ class MarksheetTemplateController extends Controller
             'orientation' => ['nullable', Rule::in(array_keys(PrintDesignService::ORIENTATIONS))],
             'primary_color' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'accent_color' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'background_position' => ['nullable', Rule::in(['full', 'table'])],
+            'background_size' => 'nullable|integer|min:20|max:100',
+            'background_opacity' => 'nullable|integer|min:5|max:100',
         ];
     }
 
     private function messages(): array
     {
         return [
+            'background_position.in' => 'Selected Background Position is not available',
+            'background_size.min' => 'Background Size must be between 20 and 100',
+            'background_size.max' => 'Background Size must be between 20 and 100',
+            'background_opacity.min' => 'Background Opacity must be between 5 and 100',
+            'background_opacity.max' => 'Background Opacity must be between 5 and 100',
             'design.in' => 'Selected Design is not available',
             'orientation.in' => 'Selected Orientation is not available',
             'primary_color.regex' => 'Main colour must be a valid colour like #0e3b78',
@@ -80,6 +88,16 @@ class MarksheetTemplateController extends Controller
             'orientation' => $request->input('orientation') ?: 'portrait',
             'primary_color' => $request->input('primary_color') ?: null,
             'accent_color' => $request->input('accent_color') ?: null,
+        ];
+    }
+
+    // Background / watermark (T346): empty = full page, size 60, opacity 100 (the old look)
+    private function backgroundFields(Request $request): array
+    {
+        return [
+            'background_position' => $request->input('background_position') ?: 'full',
+            'background_size' => (int) ($request->input('background_size') ?: 60),
+            'background_opacity' => (int) ($request->input('background_opacity') ?: 100),
         ];
     }
 
@@ -152,7 +170,8 @@ class MarksheetTemplateController extends Controller
         $template->forceFill(array_merge(
             $request->only(['template_name', 'exam_name', 'school_name', 'exam_center', 'body_text', 'footer_text', 'printing_date']),
             $this->toggleFields($request),
-            $this->designFields($request)
+            $this->designFields($request),
+            $this->backgroundFields($request)
         ));
 
         // Saved template ki pehle se lagi images dikhao; abhi chuni hui (unsaved) image ke liye placeholder, browser usay replace karta hai
@@ -188,11 +207,12 @@ class MarksheetTemplateController extends Controller
             'printing_date',
         ]);
 
-        $data = array_merge($data, $this->toggleFields($request), $this->designFields($request));
+        // old: $data = array_merge($data, $this->toggleFields($request), $this->designFields($request));
+        $data = array_merge($data, $this->toggleFields($request), $this->designFields($request), $this->backgroundFields($request));
 
         foreach ($this->imageDimensions() as $field => [$width, $height]) {
             if ($request->hasFile($field)) {
-                $data[$field] = $this->imageService->upload($request->file($field), $this->folder, $width, $height);
+                $data[$field] =$this->imageService->upload($request->file($field), $this->folder, $width, $height);
             }
         }
 
@@ -219,7 +239,8 @@ class MarksheetTemplateController extends Controller
             'printing_date',
         ]);
 
-        $data = array_merge($data, $this->toggleFields($request), $this->designFields($request));
+        // old: $data = array_merge($data, $this->toggleFields($request), $this->designFields($request));
+        $data = array_merge($data, $this->toggleFields($request), $this->designFields($request), $this->backgroundFields($request));
 
         $oldFiles = []; // purani files naya save hone ke BAAD delete hongi
         foreach ($this->imageDimensions() as $field => [$width, $height]) {

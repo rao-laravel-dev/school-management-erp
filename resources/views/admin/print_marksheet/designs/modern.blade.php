@@ -20,9 +20,14 @@
     $result = $sheet['result'];
     $subjects = $sheet['subjects'];
     $bg = $template->imageUrl('background_image');
+    $bgs = \App\Services\PrintDesignService::background($template); // T346 background / watermark
 @endphp
-<div class="ep-page modern {{ $orientation }} {{ \App\Services\PrintDesignService::fitLevel($subjects->count(), $orientation, $template->show_summary_boxes || $template->show_grade_scale) }}"
-    style="--p: {{ $branding['primary'] }}; --on: {{ $branding['on_primary'] }}; --a: {{ $branding['accent'] }};@if($bg && !str_starts_with($bg, 'data:')) background-image: url('{{ $bg }}');@endif">
+{{-- old style: @if($bg && !str_starts_with($bg, 'data:')) background-image (now only whole page + 100%; the others use an <img> layer / watermark) --}}
+<div class="ep-page modern {{ $orientation }} {{ \App\Services\PrintDesignService::fitLevel($subjects->count(), $orientation, $template->show_summary_boxes || $template->show_grade_scale) }} {{ $bgs['layer'] ? 'has-bg-layer' : '' }}"
+    style="--p: {{ $branding['primary'] }}; --on: {{ $branding['on_primary'] }}; --a: {{ $branding['accent'] }};@if($bgs['legacy']) background-image: url('{{ $bg }}');@endif">
+    @if($bgs['layer'])
+    <img class="ep-bg-full" src="{{ $bgs['url'] }}" data-preview-img="background_image" style="opacity: {{ $bgs['alpha'] }};" alt="">
+    @endif
     <div class="mo-band">
         @include('partials.exam_print.brand_header', ['lines' => [$template->exam_name ?: $exam->name, $template->exam_center]])
     </div>

@@ -54,9 +54,14 @@
                         <div class="invalid-feedback" data-field="footer_text"></div>
                     </div>
 
+                    {{-- old: <label for="printing_date">Printing Date</label> <input type="date" name="printing_date" id="printing_date" value="today"> (print always uses today's date, so the picker was confusing)
+                         Now a show/hide switch: ON = the "Printed on" line shows today's date, OFF = no line. The hidden printing_date keeps the same column (today / empty) --}}
                     <div class="mb-2">
-                        <label class="form-label" for="printing_date">Printing Date</label>
-                        <input type="date" name="printing_date" id="printing_date" class="form-control form-control-sm" value="{{ now()->format('Y-m-d') }}">
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" id="printing_date_switch" checked>
+                            <label class="form-check-label" style="cursor:pointer;" for="printing_date_switch">Show "Printed on" date (always today's date)</label>
+                        </div>
+                        <input type="hidden" name="printing_date" id="printing_date" value="{{ now()->format('Y-m-d') }}">
                         <div class="invalid-feedback" data-field="printing_date"></div>
                     </div>
 
@@ -77,6 +82,9 @@
                         <div id="{{ $field }}_preview" class="mt-1"></div>
                     </div>
                     @endforeach
+
+                    {{-- T346: background position / size / opacity --}}
+                    @include('partials.exam_print.background_fields')
 
                     <hr>
                     <h6 class="fw-semi-bold text-primary">Design &amp; Branding</h6>
@@ -205,7 +213,7 @@
                 <div id="marksheetPreviewWrap" style="overflow: hidden; background: #eee; border-radius: 4px;">
                     <iframe id="marksheetPreview" title="Marksheet preview" style="width: 794px; height: 1123px; border: 0; transform-origin: top left;"></iframe>
                 </div>
-                <small class="text-muted d-block mt-1">Sample student and marks. A picture you just picked shows here before saving, except the background image (it shows after Save).</small>
+                <small class="text-muted d-block mt-1">Sample student and marks. A picture you just picked, including the background image, shows here before saving.</small>
             </div>
         </div>
     </div>
@@ -291,6 +299,28 @@
         const THEME_PRIMARY = @json($themePrimary);
         const THEME_ACCENT = @json($themeAccent);
         const PREVIEW_URL = "{{ route('marksheet_template.live_preview') }}";
+
+        // ===== T346 Background: Size row only for "Behind marks table"; % labels follow the sliders =====
+        function syncBackground() {
+            $('#bgSizeRow').toggleClass('d-none', $('#background_position').val() !== 'table');
+            $('#background_size_val').text($('#background_size').val());
+            $('#background_opacity_val').text($('#background_opacity').val());
+        }
+        $('#background_position, #background_size, #background_opacity').on('input change', syncBackground);
+        // "Behind marks table" picked while the opacity is still 100: start at a watermark look (size 80, opacity 20). 'change' only, so Edit-fill never triggers it
+        $('#background_position').on('change', function() {
+            if (this.value === 'table' && parseInt($('#background_opacity').val(), 10) === 100) {
+                $('#background_size').val(80);
+                $('#background_opacity').val(20);
+                syncBackground();
+            }
+        });
+
+        // ===== T346 Printing date switch: ON = today's date saved (print shows "Printed on" with today's date), OFF = empty = no line =====
+        const TODAY = "{{ now()->format('Y-m-d') }}";
+        $('#printing_date_switch').on('change', function() {
+            $('#printing_date').val(this.checked ? TODAY : '');
+        });
 
         // ===== Colours: "school theme colour" switch disables the two pickers (disabled = not sent = null in DB) =====
         function syncColors() {
@@ -411,6 +441,7 @@
             // old: toggleFields.forEach(f => $(`#${f}_toggle`).prop('checked', true));
             toggleFields.forEach(f => $(`#${f}_toggle`).prop('checked', !marksheetExtras.includes(f)));
             syncExtras();
+            syncBackground(); // form.reset() put the sliders back to full / 60 / 100
             $('[id$="_preview"]').html('');
             Object.keys(pendingUrls).forEach(function(k) { URL.revokeObjectURL(pendingUrls[k]); delete pendingUrls[k]; });
             $('#use_theme_color').prop('checked', true);
@@ -485,7 +516,14 @@
                 $('#exam_center').val(data.exam_center);
                 $('#body_text').val(data.body_text);
                 $('#footer_text').val(data.footer_text);
-                $('#printing_date').val(data.printing_date ? data.printing_date.split('T')[0] : '');
+                // old: $('#printing_date').val(data.printing_date ? data.printing_date.split('T')[0] : '');
+                $('#printing_date_switch').prop('checked', !!data.printing_date);
+                $('#printing_date').val(data.printing_date ? TODAY : '');
+                // T346 background settings
+                $('#background_position').val(data.background_position || 'full');
+                $('#background_size').val(data.background_size || 60);
+                $('#background_opacity').val(data.background_opacity || 100);
+                syncBackground();
 
                 toggleFields.forEach(f => $(`#${f}_toggle`).prop('checked', !!data[f]));
 

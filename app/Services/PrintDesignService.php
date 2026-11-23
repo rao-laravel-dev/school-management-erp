@@ -150,6 +150,29 @@ class PrintDesignService
         }
 
         $parent = optional($student->parent);
+    // Background / watermark of a template (T346). 'legacy' = whole page + 100% + a saved picture = the old CSS background path (print unchanged);
+    // 'layer' = whole page as an <img> layer (opacity < 100, or a picture picked but not saved yet in the live preview);
+    // 'table' = watermark behind the marks table, width = size % of the table
+    public static function background($template): array
+    {
+        $url = $template->imageUrl('background_image');
+        $position = ($template->background_position ?? 'full') === 'table' ? 'table' : 'full';
+        $size = max(20, min(100, (int) ($template->background_size ?: 60)));
+        $opacity = max(5, min(100, (int) ($template->background_opacity ?: 100)));
+        $pending = $url && str_starts_with($url, 'data:');
+
+        return [
+            'url'      => $url,
+            'position' => $position,
+            'size'     => $size,
+            'opacity'  => $opacity,
+            'alpha'    => $opacity / 100,
+            'legacy'   => $url && !$pending && $position === 'full' && $opacity === 100,
+            'layer'    => $url && $position === 'full' && ($pending || $opacity < 100),
+            'table'    => $url && $position === 'table',
+        ];
+    }
+
         $tokens = [
             '[name]'          => $student->full_name ?? '-',
             '[father_name]'   => $parent->father_name ?: '-',

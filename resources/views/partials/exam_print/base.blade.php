@@ -1,5 +1,6 @@
 {{-- Shared CSS for the new Marksheet / Report Card designs (Modern, Formal). Include ONCE per print page, before the sheets.
      Colours come from CSS variables set on every .ep-page: --p (main), --on (text on main), --a (accent) --}}
+@include('partials.exam_print.watermark_css')
 <style>
     .ep-page { position: relative; overflow: hidden; background: #fff center / cover no-repeat; font-family: 'DejaVu Sans', Arial, sans-serif; font-size: 12px; color: #1a1a1a; display: flex; flex-direction: column; box-sizing: border-box; }
     .ep-page * { box-sizing: border-box; }

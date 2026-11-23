@@ -31,6 +31,10 @@ return new class extends Migration
             $table->string('middle_sign')->nullable();
             $table->string('right_sign')->nullable();
             $table->string('background_image')->nullable();
+            // Background / watermark (T346): full = whole page (old behaviour), table = watermark behind the marks table
+            $table->string('background_position', 10)->default('full');
+            $table->unsignedTinyInteger('background_size')->default(60);      // watermark width, % of the marks table (20-100); not used for full
+            $table->unsignedTinyInteger('background_opacity')->default(100);  // 5-100 %
 
             // Field toggles (ON/OFF switches)
             $table->boolean('show_name')->default(true);

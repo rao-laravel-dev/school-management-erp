@@ -43,6 +43,9 @@
     $position = $result->position ?? null;
     $totalStudents = $sheet['total_students'] ?? null;
 @endphp
+{{-- T346: watermark behind the marks table (Background Position = "Behind marks table") --}}
+@php $bgs = $bgs ?? \App\Services\PrintDesignService::background($template); @endphp
+@if($bgs['table'])<div class="ep-wm-box"><img class="ep-wm" src="{{ $bgs['url'] }}" data-preview-img="background_image" style="width: {{ $bgs['size'] }}%; opacity: {{ $bgs['alpha'] }};" alt="">@endif
 <table class="ep-table">
     <thead>
         <tr>
@@ -110,6 +113,7 @@
         </tr>
     </tfoot>
 </table>
+@if($bgs['table'])</div>@endif
 
 <div class="ep-lower {{ ($template->show_summary_boxes && $template->show_grade_scale && $grades->count()) ? 'two' : '' }}">
 @if($template->show_summary_boxes)
