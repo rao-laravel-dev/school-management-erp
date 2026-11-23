@@ -64,6 +64,9 @@
         <div class="fm-body">{!! nl2br(e($certificate->body)) !!}</div>
 
         <div class="fm-foot">
+            {{-- T346 R2: shared footer partial (stamp | Principal + Printed on), same classes as before --}}
+            @include('partials.exam_print.footer', ['layout' => 'certificate', 'prefix' => 'fm', 'showDate' => true])
+            {{-- old: inline footer
             <div class="fm-foot-left">
                 @if($schoolBrand->school_stamp_url)
                 <img class="fm-stamp" src="{{ $schoolBrand->school_stamp_url }}" alt="">
@@ -78,6 +81,7 @@
                     {{ $schoolBrand->head_title ?: 'Principal' }}
                 </div>
             </div>
+            --}}
         </div>
     </div>
 

@@ -89,6 +89,9 @@
     </div>
 
     <div class="md-foot">
+        {{-- T346 R2: shared footer partial (stamp | Principal + Printed on), same classes as before --}}
+        @include('partials.exam_print.footer', ['layout' => 'certificate', 'prefix' => 'md', 'showDate' => true])
+        {{-- old: inline footer
         <div class="md-foot-left">
             @if($schoolBrand->school_stamp_url)
             <img class="md-stamp" src="{{ $schoolBrand->school_stamp_url }}" alt="">
@@ -103,6 +106,7 @@
                 {{ $schoolBrand->head_title ?: 'Principal' }}
             </div>
         </div>
+        --}}
     </div>
     <div class="md-bottom"></div>
 

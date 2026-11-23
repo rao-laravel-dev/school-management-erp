@@ -2,6 +2,8 @@
 @php
     $orientation = $certificate->orientation === 'landscape' ? 'landscape' : 'portrait';
     $backUrl = \Illuminate\Support\Facades\Route::has('certificate.index') ? route('certificate.index') : route('certificate.create');
+    // T346 R2: shared footer (partials/exam_print/footer, layout 'certificate') reads the stamp / signature / head name from here (all switches ON = same as the old inline footers)
+    $branding = \App\Services\PrintDesignService::branding($schoolBrand, (object) ['show_school_logo' => true, 'show_head_signature' => true, 'show_stamp' => true, 'primary_color' => null, 'accent_color' => null]);
 @endphp
 <!DOCTYPE html>
 <html>
@@ -38,6 +40,9 @@
         /* old: .cert-page.landscape { width: 280mm; height: 194mm; } (exactly the printable height = 2nd blank page) */
         .cert-page.landscape { width: 280mm; height: 193mm; }
 
+        /* "Printed on" of the shared footer: small, in the empty middle third of the design's foot row */
+        .cert-page .ep-footer-text.ep-cert-date { font-size: 8pt; }
+
         .cert-toolbar { margin-bottom: 10px; text-align: right; }
         .cert-toolbar a, .cert-toolbar button {
             display: inline-block; margin-left: 6px; padding: 6px 16px; font-size: 14px;
@@ -53,6 +58,7 @@
             .no-print { display: none !important; }
         }
     </style>
+    @include('partials.exam_print.footer_css')
 </head>
 
 <body>

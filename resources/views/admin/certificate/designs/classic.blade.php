@@ -72,6 +72,9 @@
 
             <div class="cc-foot">
                 {{-- old: empty left cell + stamp in the centre cell --}}
+                {{-- T346 R2: shared footer partial (stamp | Principal + Printed on), same classes as before --}}
+                @include('partials.exam_print.footer', ['layout' => 'certificate', 'prefix' => 'cc', 'showDate' => true])
+                {{-- old: inline footer
                 <div class="cc-foot-left">
                     @if($schoolBrand->school_stamp_url)
                     <img class="cc-stamp" src="{{ $schoolBrand->school_stamp_url }}" alt="">
@@ -86,6 +89,7 @@
                         {{ $schoolBrand->head_title ?: 'Principal' }}
                     </div>
                 </div>
+                --}}
             </div>
 
             @if($certificate->isCancelled())
