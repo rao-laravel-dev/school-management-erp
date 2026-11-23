@@ -42,6 +42,8 @@
                                 <div class="text-warning">Issuing this certificate marks an active student as School Left (login blocked).</div>
                                 <div id="certificateSlcBox" class="mt-1"></div>
                             </div>
+                            {{-- issue rules (T344): failed checks in red, Save disabled --}}
+                            <div id="certificateBlocks" class="mt-1"></div>
                             <input type="hidden" name="confirm_left" id="certificateConfirmLeft" value="0">
                         </div>
 
@@ -145,7 +147,7 @@
                     </div>
 
                     <div class="text-end">
-                        <button type="submit" class="btn btn-success btn-sm px-4">Save</button>
+                        <button type="submit" id="certificateSave" class="btn btn-success btn-sm px-4">Save</button>
                     </div>
                 </form>
             </div>
@@ -200,6 +202,13 @@ $(document).ready(function() {
             $('#certificateTitle').val(t.title);
             $('#certificateBody').val(t.body);
         }
+        // no type selected: Title + Wording go too (fields above are already cleared); red lines go in checkSlc()
+        if (!t && !keepText) {
+            $('#certificateTitle').val('');
+            $('#certificateBody').val('');
+        }
+        // left Provisional: the next return to it fills Exam / Result again (same rules as a new student)
+        if (key !== 'provisional') { fillStudent = ''; autoFill = { exam: '', result: '' }; }
     }
 
     // ---- class -> sections -> students ----
@@ -208,6 +217,7 @@ $(document).ready(function() {
         const classId = $('#certificateClass').val();
         const $sec = $('#certificateSection').html('<option value="">Select section</option>');
         $('#certificateStudent').html('<option value="">Select student</option>');
+        checkSlc(); // student cleared: old red lines + Provisional auto-fill go
         if (!classId) { return; }
         const token = ++secToken;
         $.get(SECTIONS_URL.replace(':id', classId)).done(function(rows) {
@@ -218,6 +228,7 @@ $(document).ready(function() {
     }
     function loadStudents(selected) {
         const $stu = $('#certificateStudent').html('<option value="">Select student</option>');
+        checkSlc(); // student list reset: same
         const q = { session_id: $('#certificateSession').val(), class_id: $('#certificateClass').val(), section_id: $('#certificateSection').val() };
         if (!q.session_id || !q.class_id || !q.section_id) { return; }
         const token = ++stuToken;
@@ -271,16 +282,60 @@ $(document).ready(function() {
         }, 350);
     }
     // ---- SLC: student School Left hoga? unpaid fees? (warning only, server decides again on save) ----
-    let slcState = null, slcToken = 0;
+    let slcState = null, slcToken = 0, certBlocks = [], autoFill = { exam: '', result: '' }, fillStudent = '';
     function checkSlc() {
         slcState = null;
+        certBlocks = [];
+        $('#certificateSave').prop('disabled', false);
+        $('#certificateBlocks').empty();
         $('#certificateConfirmLeft').val('0');
         const $box = $('#certificateSlcBox').empty();
         const enrollmentId = $('#certificateStudent').val();
-        if ($('#certificateType').val() !== 'school_leaving' || !enrollmentId) { return; }
+        // old: if ($('#certificateType').val() !== 'school_leaving' || !enrollmentId) { return; } (rules now apply to every type)
+        if (!enrollmentId) {
+            // class / section changed (no student selected): the Provisional values of the old student go, the next student refills
+            ['exam', 'result'].forEach(function(k) {
+                const $in = $('#certificateField_' + k);
+                if ($in.length && autoFill[k] && $in.val() === autoFill[k]) { $in.val(''); refreshPreview(); }
+                autoFill[k] = '';
+            });
+            fillStudent = '';
+        }
+        if (!$('#certificateType').val() || !enrollmentId) { return; }
         const token = ++slcToken;
-        $.get(SLC_URL, { enrollment_id: enrollmentId }).done(function(res) {
+        $.get(SLC_URL, { enrollment_id: enrollmentId, type: $('#certificateType').val() }).done(function(res) {
             if (token !== slcToken || !res.success) { return; }
+            // issue rules: red lines + Save disabled (server blocks again on save)
+            certBlocks = res.blocks || [];
+            if (certBlocks.length) {
+                const $b = $('#certificateBlocks');
+                certBlocks.forEach(function(m) { $b.append($('<div class="text-danger fw-bold">').text(m)); });
+                $('#certificateSave').prop('disabled', true);
+            }
+            // Provisional: Exam / Result belong to the selected student. New student (or class / section changed) = refill
+            // (typed text is replaced), same student = only empty or still-auto-filled text is filled. No Pass result = clear
+            if ($('#certificateType').val() === 'provisional') {
+                const newStudent = String(enrollmentId) !== fillStudent;
+                let filled = false;
+                ['exam', 'result'].forEach(function(k) {
+                    const $in = $('#certificateField_' + k);
+                    if (!$in.length) { return; }
+                    if (res.fill && res.fill[k]) {
+                        if (newStudent || $.trim($in.val()) === '' || $in.val() === autoFill[k]) {
+                            $in.val(res.fill[k]);
+                            autoFill[k] = res.fill[k];
+                            filled = true;
+                        }
+                    } else if (newStudent || $in.val() === autoFill[k]) {
+                        if ($in.val() !== '') { filled = true; }
+                        $in.val('');
+                        autoFill[k] = '';
+                    }
+                });
+                fillStudent = String(enrollmentId);
+                if (filled) { refreshPreview(); }
+            }
+            if ($('#certificateType').val() !== 'school_leaving') { return; }
             slcState = res;
             if (res.already_left) {
                 // old: $('<div class="text-secondary">')
@@ -291,7 +346,8 @@ $(document).ready(function() {
                 $box.append($('<div class="text-danger fw-bold">').css('font-size', '1rem').text('This student will be marked School Left.'));
             }
             if (res.unpaid_total > 0) {
-                $box.append($('<div class="text-warning">').text('Rs. ' + res.unpaid_label + ' unpaid in ' + res.unpaid_count + ' fee row(s) (warning only).'));
+                // old: (warning only) line, unpaid fees now block via certBlocks
+                // $box.append($('<div class="text-warning">').text('Rs. ' + res.unpaid_label + ' unpaid in ' + res.unpaid_count + ' fee row(s) (warning only).'));
             }
         }).fail(function() { toastr.error('Could not check the student status.'); });
     }
@@ -307,6 +363,12 @@ $(document).ready(function() {
         $('<div class="invalid-feedback">').text(msg).insertAfter($el);
     }
     $form.on('submit', function(e) {
+        if (certBlocks.length) {
+            e.preventDefault();
+            toastr.clear();
+            toastr.error(certBlocks[0]);
+            return;
+        }
         const missing = [];
         $form.find('[data-required="1"]:enabled').each(function() {
             if (!$.trim($(this).val())) { missing.push({ $el: $(this), msg: $(this).data('label') + ' is required' }); }

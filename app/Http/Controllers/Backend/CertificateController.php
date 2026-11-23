@@ -153,6 +153,12 @@ class CertificateController extends Controller
         $fields = $this->typeFields($request, $type);
         $year = (int) $issueDate->format('Y');
 
+        // Issue rules: a failing check blocks the save (nothing saved, status unchanged)
+        $blocks = CertificateService::issueBlocks($type['key'], $enrollment);
+        if ($blocks) {
+            throw ValidationException::withMessages(['enrollment_id' => $blocks]);
+        }
+
         // old: SLC / Transfer: abhi sirf print hota hai. School Left status change baad mein (alag kaam)
         // SLC par active student School Left hota hai (confirm zaroori); already left / active enrollment nahi to sirf certificate banta hai
         $isSlc = $type['key'] === 'school_leaving';
@@ -164,6 +170,14 @@ class CertificateController extends Controller
         $statusChange = null;
         try {
             $certificate = DB::transaction(function () use ($request, $type, $enrollment, $issueDate, $fields, $year, $isSlc, &$statusChange) {
+                // SLC race: lock the student row and re-check, so two admins cannot both pass (throw = rollback, no serial used)
+                if ($isSlc) {
+                    Student::lockForUpdate()->find($enrollment->student_id);
+                    $again = CertificateService::issueBlocks($type['key'], $enrollment);
+                    if ($again) {
+                        throw ValidationException::withMessages(['enrollment_id' => $again]);
+                    }
+                }
                 [$serial, $number] = CertificateService::nextSerial($type['key'], $type['prefix'], $year);
                 $tokens = CertificateService::placeholders($enrollment, $fields, $issueDate, $number);
 
@@ -220,7 +234,9 @@ class CertificateController extends Controller
             return response()->json(['success' => false, 'errors' => $validator->errors()], 422);
         }
 
-        $studentId = Enrollment::whereKey($request->enrollment_id)->value('student_id');
+        // old: $studentId = Enrollment::whereKey($request->enrollment_id)->value('student_id');
+        $enrollment = Enrollment::with('student')->findOrFail($request->enrollment_id);
+        $studentId = $enrollment->student_id;
         $state = CertificateService::slcState((int) $studentId);
 
         return response()->json([
@@ -230,6 +246,8 @@ class CertificateController extends Controller
             'unpaid_count' => $state['unpaid_count'],
             'unpaid_total' => $state['unpaid_total'],
             'unpaid_label' => number_format($state['unpaid_total']),
+            'blocks' => CertificateService::issueBlocks((string) $request->input('type'), $enrollment), // issue rules (empty = OK)
+            'fill' => $request->input('type') === 'provisional' ? CertificateService::provisionalFill($enrollment) : null, // Exam / Result auto-fill
         ]);
     } // End Method
 

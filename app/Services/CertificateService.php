@@ -4,6 +4,9 @@ namespace App\Services;
 
 use App\Models\Certificate;
 use App\Models\Enrollment;
+use App\Models\Exam;
+use App\Models\LibraryMember;
+use App\Models\Result;
 use App\Models\SiteSetting;
 use App\Models\Student;
 use App\Models\StudentFees;
@@ -138,6 +141,112 @@ class CertificateService
         $serial = (int) Certificate::where('type', $typeKey)->where('serial_year', $year)->lockForUpdate()->max('serial') + 1;
 
         return [$serial, sprintf('%s-%d-%04d', $prefix, $year, $serial)];
+    }
+
+    // ---- Issue rules: a failing check BLOCKS the certificate (T344) ----
+
+    // type key => checks. Not listed (character, appreciation, sports, other custom types) = no block
+    public const RULES = [
+        'school_leaving' => ['no_dues', 'no_books', 'not_left', 'no_slc'],
+        'no_dues' => ['no_dues', 'no_books'],
+        'custom_fee_clearance_certificate' => ['no_dues'],
+        'bonafide' => ['not_left'],
+        'hope' => ['not_left'],
+        'provisional' => ['passed'],
+        'date_of_birth' => ['has_dob'],
+    ];
+
+    /**
+     * Messages of the failed checks for this type + enrollment (empty array = OK). Reads only.
+     */
+    public static function issueBlocks(string $typeKey, Enrollment $enrollment): array
+    {
+        $checks = self::RULES[$typeKey] ?? [];
+        if (!$checks) {
+            return [];
+        }
+
+        $title = self::type($typeKey)['title'] ?? $typeKey;
+        $studentId = (int) $enrollment->student_id;
+        $state = self::slcState($studentId);
+        $blocks = [];
+
+        foreach ($checks as $check) {
+            switch ($check) {
+                case 'no_dues':
+                    if ($state['unpaid_total'] > 0) {
+                        $blocks[] = 'Clear the pending dues first (Rs. ' . number_format($state['unpaid_total']) . ' in ' . $state['unpaid_count'] . ' fee rows) before issuing a ' . $title . '.';
+                    }
+                    break;
+                case 'no_books':
+                    $books = self::unreturnedBooks($studentId);
+                    if ($books > 0) {
+                        $blocks[] = 'Return ' . $books . ' library book(s) first before issuing a ' . $title . '.';
+                    }
+                    break;
+                case 'not_left':
+                    if ($state['left']) {
+                        $blocks[] = 'This student is already School Left.';
+                    }
+                    break;
+                case 'no_slc':
+                    $slc = Certificate::where('student_id', $studentId)
+                        ->where('type', 'school_leaving')
+                        ->where('status', Certificate::STATUS_ISSUED)
+                        ->latest('id')
+                        ->first();
+                    if ($slc) {
+                        $blocks[] = 'An issued ' . $title . ' already exists (' . $slc->certificate_no . '). Cancel it first to issue a new one.';
+                    }
+                    break;
+                case 'passed':
+                    $result = self::latestPublishedResult((int) $enrollment->id);
+                    if (!$result) {
+                        $blocks[] = 'No published result found for this student in this session.';
+                    } elseif ($result->status !== 'Pass') {
+                        $blocks[] = 'Latest published result (' . (optional($result->exam)->name ?: 'exam') . ') is ' . $result->status . '.';
+                    }
+                    break;
+                case 'has_dob':
+                    if (!optional($enrollment->student)->date_of_birth) {
+                        $blocks[] = 'Date of birth is missing in the student record.';
+                    }
+                    break;
+            }
+        }
+
+        return $blocks;
+    }
+
+    // Books still with the student (same status set as LibraryMemberController::removeGuard). No member row = 0
+    private static function unreturnedBooks(int $studentId): int
+    {
+        $member = LibraryMember::where('member_type', 'student')->where('member_id', $studentId)->first();
+
+        return $member ? $member->bookIssues()->whereIn('status', ['issued', 'overdue', 'lost'])->count() : 0;
+    }
+
+    // Result of the latest published exam (max exam id with publish_result = 1) for this enrollment, null = none
+    private static function latestPublishedResult(int $enrollmentId): ?Result
+    {
+        $examId = Exam::where('publish_result', 1)->max('id');
+
+        return $examId ? Result::with(['exam', 'grade'])->where('exam_id', $examId)->where('enrollment_id', $enrollmentId)->first() : null;
+    }
+
+    // Provisional: Exam / Result text from the latest published result when it is a Pass (null = nothing to fill)
+    public static function provisionalFill(Enrollment $enrollment): ?array
+    {
+        $result = self::latestPublishedResult((int) $enrollment->id);
+        if (!$result || $result->status !== 'Pass') {
+            return null;
+        }
+        $grade = optional($result->grade)->grade_name;
+
+        return [
+            'exam' => (string) optional($result->exam)->name,
+            'result' => 'passed with ' . number_format((float) $result->percentage, 2, '.', '') . '% marks' . ($grade ? ' (Grade ' . $grade . ')' : ''),
+        ];
     }
 
     // ---- School Leaving Certificate: student ko School Left karna / wapas lana ---- // NEW 20-11-26
