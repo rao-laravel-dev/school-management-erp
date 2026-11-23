@@ -31,6 +31,9 @@
     .ep-school { margin: 0; font-size: 22pt; font-weight: bold; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .ep-line { margin: 1mm 0 0; font-size: 11pt; }
     .ep-contact { margin: 1mm 0 0; font-size: 8.5pt; opacity: .85; }
+    /* Modern (marksheet + report card): the address sits on the coloured band. opacity .85 makes Chrome "Save as PDF" draw it as a transparency group,
+       so white text looked smeared / fake-bold. Solid text instead (old: opacity .85 above stays for Classic / Formal, black on white, which print clean) */
+    .ep-page.modern .ep-contact { opacity: 1; font-weight: normal; font-size: 8.5pt; }
     .ep-doc-title { text-align: center; font-weight: bold; letter-spacing: 2pt; text-transform: uppercase; font-size: 11pt; }
 
     /* student block */
