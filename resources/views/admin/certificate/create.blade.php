@@ -252,7 +252,12 @@ $(document).ready(function() {
     function refreshPreview() {
         clearTimeout(previewTimer);
         previewTimer = setTimeout(function() {
-            if (!$('#certificateType').val()) { $('#certificatePreview')[0].srcdoc = ''; return; }
+            // old: if (!$('#certificateType').val()) { $('#certificatePreview')[0].srcdoc = ''; return; } (empty grey box looked broken)
+            if (!$('#certificateType').val()) {
+                ++previewToken; // a late preview response must not replace the message
+                $('#certificatePreview')[0].srcdoc = '<body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#eee;color:#6c757d;font-family:Arial,sans-serif;font-size:15px;text-align:center">Select a certificate type to see the preview.</body>';
+                return;
+            }
             const token = ++previewToken;
             const payload = {};
             $form.serializeArray().forEach(function(f) { if (f.name !== '_token') { payload[f.name] = f.value; } });
