@@ -27,7 +27,11 @@ return new class extends Migration
             $table->string('middle_sign')->nullable();
             $table->string('right_sign')->nullable();
             $table->string('background_image')->nullable();
- 
+            // Background / watermark (T346): full = whole page (old behaviour), table = watermark behind the marks table
+            $table->string('background_position', 10)->default('full');
+            $table->unsignedTinyInteger('background_size')->default(60);      // watermark width, % of the marks table (20-100); not used for full
+            $table->unsignedTinyInteger('background_opacity')->default(100);  // 5-100 % (old Classic rows are set to 15 after re-import)
+
             // Student-info field toggles (same set as marksheet_templates)
             $table->boolean('show_name')->default(true);
             $table->boolean('show_father_name')->default(true);
@@ -44,7 +48,26 @@ return new class extends Migration
             $table->boolean('show_co_curricular')->default(true);
             $table->boolean('show_behavioral')->default(true);
             $table->boolean('show_class_teacher_remark')->default(true);
- 
+
+            // Print design (T346 Round 2, same layer as marksheet_templates): design + orientation, own colours (null = school theme colour),
+            // school branding from Site Settings. Defaults keep old rows on the Classic layout with everything off
+            $table->string('design', 20)->default('classic');
+            $table->string('orientation', 10)->default('portrait');
+            $table->string('primary_color', 7)->nullable();
+            $table->string('accent_color', 7)->nullable();
+            $table->boolean('show_school_logo')->default(false);
+            $table->boolean('show_head_signature')->default(false);
+            $table->boolean('show_stamp')->default(false);
+
+            // Report Card extras (Modern/Formal; off for old rows, the template form ticks them for a new template)
+            $table->boolean('show_subject_details')->default(false);  // grade per subject + Pass/Fail column
+            $table->boolean('show_summary_boxes')->default(false);    // Percentage, Grade, Result, Position boxes
+            $table->boolean('show_grade_scale')->default(false);      // grade scale table (marks_grades of the exam)
+            $table->boolean('show_parent_sign')->default(false);      // 4th signature slot "Parent / Guardian"
+            $table->boolean('show_principal_remark')->default(false); // principal's remark line
+            $table->boolean('show_promotion_status')->default(false); // Promoted / Detained / Passed Out (from the enrollment)
+            $table->boolean('show_printing_date')->default(false);    // "Printed on: <today>" line (show/hide only, the date is always today)
+
             $table->timestamps();
         });
     }

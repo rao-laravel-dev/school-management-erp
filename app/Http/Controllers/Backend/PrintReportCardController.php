@@ -8,12 +8,14 @@ use App\Models\Enrollment;
 use App\Models\Exam;
 use App\Models\ExamSchedule;
 use App\Models\MarkSheet;
+use App\Models\MarksGrade;
 use App\Models\PrintReportCard;
 use App\Models\ReportCardTemplate;
 use App\Models\Result;
 use App\Models\SchoolClass;
 use App\Models\SiteSetting;
 use App\Models\StudentSkillMark;
+use App\Services\PrintDesignService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -130,6 +132,11 @@ class PrintReportCardController extends Controller
             '[dob]'           => $student->date_of_birth ? Carbon::parse($student->date_of_birth)->format('d M Y') : '',
         ];
  
+        // "Class [class]" + a class name that already has the word "Class" would print "Class Class 1 A": drop the typed word then (same as the marksheet)
+        if (stripos((string) ($enrollment->schoolClass->name ?? ''), 'class') !== false) {
+            $text = preg_replace('/\bclass\s+(?=\[class\])/i', '', $text);
+        }
+
         return strtr($text, $replacements);
     }
     // End Method
@@ -154,11 +161,20 @@ class PrintReportCardController extends Controller
  
         // School name, logo, address, phone, email — always live from Site Settings,
         // never stored on the template itself
-        $siteSetting = SiteSetting::first();
- 
+        // old: $siteSetting = SiteSetting::first();
+        $siteSetting = SiteSetting::current();
+
         $attendanceFrom = Carbon::parse($academicYear->start_date);
         $attendanceTo   = $this->resolveAttendanceEndDate($exam, (int) $request->class_id);
- 
+
+        // T346 R2: subject max / pass marks from the exam schedule (mark_sheets has no total column), grade scale of the exam
+        $examSchedules = ExamSchedule::where('exam_id', $exam->id)
+            ->where('class_id', $request->class_id)
+            ->get()
+            ->keyBy('subject_id');
+        $grades = MarksGrade::where('exam_id', $exam->id)->orderBy('min_percentage', 'desc')->get();
+        $sizes = []; // class-section size for "position / students"
+
         $sheets = collect();
  
         foreach ($request->enrollment_ids as $enrollmentId) {
@@ -179,9 +195,22 @@ class PrintReportCardController extends Controller
                 ->where('exam_id', $exam->id)
                 ->first();
  
-            $subjectMarks = MarkSheet::where('enrollment_id', $enrollmentId)
+            // old: MarkSheet::where(...)->get(); ($mark->total_marks / $mark->grade did not exist, so Total and Grade printed "-")
+            $subjectMarks = MarkSheet::with('subject')
+                ->where('enrollment_id', $enrollmentId)
                 ->where('exam_id', $exam->id)
-                ->get();
+                ->get()
+                ->map(function ($mark) use ($examSchedules, $grades) {
+                    $schedule = $examSchedules->get($mark->subject_id);
+                    $mark->max_marks     = $schedule->max_marks ?? '-';
+                    $mark->passing_marks = $schedule->passing_marks ?? '-';
+                    $mark->total_marks   = $mark->max_marks; // name the Classic layout reads
+                    $pct = (is_numeric($mark->max_marks) && $mark->max_marks > 0 && is_numeric($mark->marks_obtained))
+                        ? round($mark->marks_obtained / $mark->max_marks * 100, 2)
+                        : null;
+                    $mark->grade_label = $pct !== null ? PrintDesignService::gradeFor($pct, $grades) : '-';
+                    return $mark;
+                });
  
             // Attendance -> cumulative, session start to this exam's date
             $attendance = Attendance::where('enrollment_id', $enrollmentId)
@@ -193,9 +222,10 @@ class PrintReportCardController extends Controller
  
             $totalDays   = $attendance->count();
             $presentDays = $attendance->whereIn('status', [1, 2])->count(); // Present + Late
+            // old: ... : 0; (no marked days printed "0%"; now null = "-")
             $attendancePercentage = $totalDays > 0
                 ? round(($presentDays / $totalDays) * 100, 2)
-                : 0;
+                : null;
  
             // Co-curricular / Behavioral -> current exam only (same as Marks & Grade)
             $skillMarks = StudentSkillMark::with(['area.category', 'grade'])
@@ -203,10 +233,22 @@ class PrintReportCardController extends Controller
                 ->where('exam_id', $exam->id)
                 ->get();
  
+            // Position = "rank / students with a result in the same class-section" (same as the marksheet)
+            $totalStudents = null;
+            if ($result) {
+                $key = $result->class_id . '-' . $result->section_id;
+                $sizes[$key] ??= Result::where('exam_id', $exam->id)->where('class_id', $result->class_id)->where('section_id', $result->section_id)->count();
+                $totalStudents = $sizes[$key];
+            }
+
             $sheets->push([
                 'enrollment' => $enrollment,
+                'student'    => $enrollment->student,
                 'result'     => $result,
                 'subjectMarks' => $subjectMarks,
+                'grades'     => $grades,
+                'total_students' => $totalStudents,
+                'promotion'  => $template->show_promotion_status ? $this->promotionStatus($enrollment) : null,
                 'attendance' => [
                     'from'       => $sheetFrom,
                     'to'         => $attendanceTo,
@@ -229,7 +271,41 @@ class PrintReportCardController extends Controller
             ]);
         }
  
-        return view('admin.print_report_card.print', compact('sheets', 'exam', 'template', 'siteSetting'));
+        // old: return view('admin.print_report_card.print', compact('sheets', 'exam', 'template', 'siteSetting'));
+        $branding  = PrintDesignService::branding($siteSetting, $template);
+        $isPreview = false;
+
+        return view('admin.print_report_card.print', compact('sheets', 'exam', 'template', 'siteSetting', 'branding', 'isPreview'));
+    }
+    // End Method
+
+    /**
+     * Promotion status from the exam's enrollment row (Student Promotion sets it): 2 Promoted (+ class of the next
+     * session's enrollment), 3 Detained, 5 Passed Out, 6 School Left; anything else = '-' (not decided yet)
+     */
+    protected function promotionStatus(Enrollment $enrollment): string
+    {
+        switch ((int) $enrollment->enroll_status) {
+            case 2:
+                $start = optional($enrollment->academicYear)->start_date;
+                $next = Enrollment::with(['schoolClass', 'academicYear'])
+                    ->where('student_id', $enrollment->student_id)
+                    ->where('id', '!=', $enrollment->id)
+                    ->get()
+                    ->filter(fn ($e) => $start && optional($e->academicYear)->start_date > $start)
+                    ->sortBy(fn ($e) => $e->academicYear->start_date)
+                    ->first();
+
+                return $next && $next->schoolClass ? 'Promoted to ' . $next->schoolClass->name : 'Promoted';
+            case 3:
+                return 'Detained';
+            case 5:
+                return 'Passed Out';
+            case Enrollment::STATUS_LEFT:
+                return 'School Left';
+            default:
+                return '-';
+        }
     }
     // End Method
 }

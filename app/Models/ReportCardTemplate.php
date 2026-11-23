@@ -16,6 +16,13 @@ class ReportCardTemplate extends Model
         'show_class', 'show_section', 'show_dob',
         'show_attendance_summary', 'show_co_curricular',
         'show_behavioral', 'show_class_teacher_remark',
+        // T346 R2 print design
+        'design', 'orientation', 'primary_color', 'accent_color',
+        'show_school_logo', 'show_head_signature', 'show_stamp',
+        'show_subject_details', 'show_summary_boxes', 'show_grade_scale',
+        'show_parent_sign', 'show_principal_remark', 'show_promotion_status',
+        // T346 background / watermark + Printed on switch
+        'background_position', 'background_size', 'background_opacity', 'show_printing_date',
     ];
  
     protected $casts = [
@@ -32,6 +39,18 @@ class ReportCardTemplate extends Model
         'show_co_curricular' => 'boolean',
         'show_behavioral' => 'boolean',
         'show_class_teacher_remark' => 'boolean',
+        'show_school_logo' => 'boolean',
+        'show_head_signature' => 'boolean',
+        'show_stamp' => 'boolean',
+        'show_subject_details' => 'boolean',
+        'show_summary_boxes' => 'boolean',
+        'show_grade_scale' => 'boolean',
+        'show_parent_sign' => 'boolean',
+        'show_principal_remark' => 'boolean',
+        'show_promotion_status' => 'boolean',
+        'show_printing_date' => 'boolean',
+        'background_size' => 'integer',
+        'background_opacity' => 'integer',
     ];
  
     public function printReportCards()
@@ -46,6 +65,10 @@ class ReportCardTemplate extends Model
 
         if (!$file) {
             return null;
+        }
+        // Live preview: a picture picked but not saved yet; the browser swaps this 1px placeholder for the local file
+        if ($file === '__pending__') {
+            return 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
         }
 
         if (file_exists(public_path('uploads/report_card_template/' . $file))) {

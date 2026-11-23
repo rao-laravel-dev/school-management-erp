@@ -927,6 +927,7 @@ Route::middleware(['auth'])->group(function () {
         Route::controller(ReportCardTemplateController::class)->group(function () {
             Route::middleware('can:access-report-card-template')->group(function () {
                 Route::get('/', 'index')->name('index');
+                Route::post('/live-preview', 'livePreview')->name('live_preview'); // T346 R2: sample report card for the design form
             });
             Route::middleware('can:manage-report-card-template')->group(function () {
                 Route::post('/save', 'save')->name('save');

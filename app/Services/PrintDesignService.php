@@ -101,6 +101,19 @@ class PrintDesignService
         return trim(($subjectCount > $limits[1] ? 'lv2' : ($subjectCount > $limits[0] ? 'lv1' : '')) . ($extras ? ' ex' : '') . $lv3);
     }
 
+    // Report Card only (T346 R2): extra compaction on top of fitLevel(). A report card is much taller than a marksheet (attendance, skills, remarks, summary...),
+    // so the level follows the "load" = subjects + one unit for every optional section that is ON. Classes are cumulative:
+    // '' (none) | 'rcf1' | 'rcf1 rcf2' | 'rcf1 rcf2 rcf3' | 'rcf1 rcf2 rcf3 rcf4'. CSS: print_report_card/designs/_card_body (Modern / Formal) and classic
+    public static function cardFit(int $subjectCount, $template): string
+    {
+        $sections = collect(['show_summary_boxes', 'show_grade_scale', 'show_attendance_summary', 'show_co_curricular', 'show_behavioral', 'show_class_teacher_remark', 'show_principal_remark', 'show_promotion_status'])
+            ->filter(fn ($f) => !empty($template->{$f}))->count();
+        $load = $subjectCount + $sections;
+        $level = $load >= 23 ? 4 : ($load >= 19 ? 3 : ($load >= 16 ? 2 : ($load >= 12 ? 1 : 0)));
+
+        return trim(implode(' ', array_slice(['rcf1', 'rcf2', 'rcf3', 'rcf4'], 0, $level)));
+    }
+
     // Grade name for a percentage from the exam's marks_grades (same range rule as ResultController); '-' when no grade matches
     public static function gradeFor($percentage, $grades): string
     {
@@ -137,19 +150,6 @@ class PrintDesignService
     }
 
     // Signature / head / school stamp missing in Site Settings? (for the hint on the template page)
-    public static function missingBranding(SiteSetting $site): bool
-    {
-        return !$site->principal_signature || !$site->head_name;
-    }
-
-    // [placeholder] tokens in the marksheet body text; parent names come from the parent profile
-    public static function marksheetBody(?string $text, $student, $enrollment, $exam): ?string
-    {
-        if (!$text) {
-            return null;
-        }
-
-        $parent = optional($student->parent);
     // Background / watermark of a template (T346). 'legacy' = whole page + 100% + a saved picture = the old CSS background path (print unchanged);
     // 'layer' = whole page as an <img> layer (opacity < 100, or a picture picked but not saved yet in the live preview);
     // 'table' = watermark behind the marks table, width = size % of the table
@@ -173,6 +173,19 @@ class PrintDesignService
         ];
     }
 
+    public static function missingBranding(SiteSetting $site): bool
+    {
+        return !$site->principal_signature || !$site->head_name;
+    }
+
+    // [placeholder] tokens in the marksheet body text; parent names come from the parent profile
+    public static function marksheetBody(?string $text, $student, $enrollment, $exam): ?string
+    {
+        if (!$text) {
+            return null;
+        }
+
+        $parent = optional($student->parent);
         $tokens = [
             '[name]'          => $student->full_name ?? '-',
             '[father_name]'   => $parent->father_name ?: '-',
@@ -277,6 +290,60 @@ class PrintDesignService
                 'grades'     => collect([['A+', 90, 100], ['A', 80, 89.99], ['B', 70, 79.99], ['C', 60, 69.99], ['D', 50, 59.99], ['E', 33, 49.99], ['F', 0, 32.99]])
                     ->map(fn ($g) => (object) ['grade_name' => $g[0], 'min_percentage' => $g[1], 'max_percentage' => $g[2]]),
                 'total_students' => 30,
+            ]]),
+        ];
+    }
+
+    // Live preview of a Report Card (T346 R2): the marksheet sample + attendance, skills and promotion; nothing is written to the DB
+    public static function sampleReportCard($template): array
+    {
+        $base = self::sampleMarksheet($template);
+        $exam = $base['exam'];
+        $one = $base['sheets']->first();
+        $enrollment = $one['enrollment'];
+        $student = $one['student'];
+
+        // same shape as PrintReportCardController::generate (max_marks / passing_marks / total_marks / grade_label per subject)
+        $subjectMarks = $one['subjects']->map(function ($m) use ($one) {
+            $pct = round($m->marks_obtained / $m->max_marks * 100, 2);
+            $m->total_marks = $m->max_marks;
+            $m->grade_label = self::gradeFor($pct, $one['grades']);
+            return $m;
+        });
+
+        $skill = fn ($name, $type, $grade) => (object) [
+            'area'  => (object) ['name' => $name, 'category' => (object) ['type' => $type]],
+            'grade' => (object) ['grade' => $grade],
+        ];
+
+        $year = $enrollment->academicYear;
+        $from = $year && $year->start_date ? Carbon::parse($year->start_date) : Carbon::create(null, 4, 1);
+
+        return [
+            'exam'   => $exam,
+            'sheets' => collect([[
+                'enrollment'     => $enrollment,
+                'student'        => $student,
+                'result'         => $one['result'],
+                'subjectMarks'   => $subjectMarks,
+                'grades'         => $one['grades'],
+                'total_students' => 30,
+                'promotion'      => 'Promoted to Class 6',
+                'attendance'     => [
+                    'from'       => $from,
+                    'to'         => $from->copy()->addMonths(4),
+                    'total_days' => 96,
+                    'present'    => 90,
+                    'percentage' => 93.75,
+                ],
+                'skillMarks'     => collect([
+                    $skill('Sports', 'co_curricular', 'A'),
+                    $skill('Art & Craft', 'co_curricular', 'B'),
+                    $skill('Discipline', 'behavioral', 'A'),
+                    $skill('Punctuality', 'behavioral', 'A'),
+                ]),
+                'bodyText'       => self::marksheetBody($template->body_text, $student, $enrollment, $exam) ?? '',
+                'footerText'     => (string) $template->footer_text,
             ]]),
         ];
     }
