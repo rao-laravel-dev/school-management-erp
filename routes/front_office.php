@@ -375,6 +375,10 @@ Route::middleware(['auth'])->group(function () {
         Route::controller(StudentLedgerController::class)->group(function () {
             Route::get('/', 'index')->name('index');
             Route::get('/search', 'search')->middleware('throttle:60,1')->name('search');
+            // Round 2: A4 print, PDF, Excel (?academic_year_id= optional)
+            Route::get('/{studentId}/print', 'print')->whereNumber('studentId')->name('print');
+            Route::get('/{studentId}/pdf', 'pdf')->whereNumber('studentId')->name('pdf');
+            Route::get('/{studentId}/excel', 'excel')->whereNumber('studentId')->name('excel');
         });
     });
     // ==========================================

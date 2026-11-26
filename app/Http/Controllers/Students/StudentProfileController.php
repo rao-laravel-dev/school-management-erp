@@ -458,6 +458,7 @@ class StudentProfileController extends Controller
             'student'     => $student,
             'feeVouchers' => FeeVoucher::where('student_id', $student->id)->where('status', '!=', 'cancelled')->orderByDesc('period')->get(),
             'feeLedger'   => app(FeeVoucherService::class)->ledger($student->id),
+            'feeStatement' => app(FeeVoucherService::class)->statement($student->id), // T347 R2: running balance card
         ]);
     }
     // End Method

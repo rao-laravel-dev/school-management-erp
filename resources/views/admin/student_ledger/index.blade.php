@@ -155,6 +155,13 @@ $statusClass = [0 => 'bg-secondary', 1 => 'bg-success', 2 => 'bg-warning text-da
 <div class="card radius-10">
     <div class="card-header bg-transparent d-flex align-items-center justify-content-between flex-wrap gap-2">
         <h5 class="mb-0 text-primary">Fee Ledger</h5>
+        {{-- Round 2: Print / PDF / Excel of the same statement (keeps the selected year), on the right next to the Year select --}}
+        <div class="d-flex align-items-center gap-3 flex-wrap">
+        <div class="d-flex gap-1">
+            <a href="{{ route('student_ledger.print', ['studentId' => $student->id, 'academic_year_id' => $yearId]) }}" target="_blank" class="btn btn-outline-secondary btn-sm" id="student-ledger-print-btn"><i class="bx bx-printer"></i> Print</a>
+            <a href="{{ route('student_ledger.pdf', ['studentId' => $student->id, 'academic_year_id' => $yearId]) }}" class="btn btn-outline-danger btn-sm" id="student-ledger-pdf-btn"><i class="bx bxs-file-pdf"></i> PDF</a>
+            <a href="{{ route('student_ledger.excel', ['studentId' => $student->id, 'academic_year_id' => $yearId]) }}" class="btn btn-outline-success btn-sm" id="student-ledger-excel-btn"><i class="bx bx-spreadsheet"></i> Excel</a>
+        </div>
         <form method="GET" action="{{ route('student_ledger.index') }}" class="d-flex align-items-center gap-2" id="student-ledger-year-form">
             <input type="hidden" name="student_id" value="{{ $student->id }}">
             <label for="student-ledger-year" class="mb-0 fw-bold">Year</label>
@@ -165,6 +172,7 @@ $statusClass = [0 => 'bg-secondary', 1 => 'bg-success', 2 => 'bg-warning text-da
                 @endforeach
             </select>
         </form>
+        </div>
     </div>
     <div class="card-body">
         <div class="table-responsive">

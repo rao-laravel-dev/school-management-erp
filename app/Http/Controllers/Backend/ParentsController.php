@@ -114,9 +114,11 @@ class ParentsController extends Controller
     // Fee Voucher + Fee Ledger tabs: own child's data, only with the parent fees permission
     $feeVouchers = collect([]);
     $feeLedger = ['fees' => collect([]), 'payments' => collect([])];
+    $feeStatement = null; // T347 R2: running balance card (only with the parent fees permission)
     if (auth()->user()->can('access-parent-fees')) {
         $feeVouchers = FeeVoucher::where('student_id', $student->id)->where('status', '!=', 'cancelled')->orderByDesc('period')->get();
         $feeLedger = app(FeeVoucherService::class)->ledger($student->id);
+        $feeStatement = app(FeeVoucherService::class)->statement($student->id);
     }
 
     // 5. 📚 DYNAMIC BOOK LIST LOGIC (Merged & Bulletproof Version)
@@ -148,6 +150,7 @@ return view('parent.student_details', compact(
     'examResults',
     'feeVouchers',
     'feeLedger',
+    'feeStatement',
     'bookList',
     'className', // 👈 View mein 'Class 8 - A' ya real class dikhane ke liye lazmi hai
     'presentCount',

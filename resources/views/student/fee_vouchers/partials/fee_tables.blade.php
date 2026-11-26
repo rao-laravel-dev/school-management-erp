@@ -133,4 +133,57 @@
         @endif
     </div>
 </div>
+{{-- T347 R2: Fee Statement (running balance). Excluded rows hidden, pending late fee red. $feeStatement from the portal controller --}}
+@if(!empty($feeStatement))
+@php
+    $stmtBal = fn($v) => $v < 0 ? number_format(abs($v), 2) . ' Adv' : number_format($v, 2);
+    $stmtRows = $feeStatement['rows']->filter(fn($r) => !$r->excluded);
+@endphp
+<div class="card radius-10 shadow-sm border-0 mt-3" id="fee-statement-card">
+    <div class="card-header bg-transparent border-0 pt-3">
+        <h6 class="mb-0 fw-bold text-dark dark-readable">Fee Statement</h6>
+    </div>
+    <div class="card-body">
+        @if($stmtRows->isEmpty())
+        <p class="text-muted mb-0">No fee records yet.</p>
+        @else
+        <div class="table-responsive">
+            <table class="table table-bordered align-middle mb-0" id="fee-statement-table">
+                <thead class="table-light">
+                    <tr>
+                        <th>Date</th>
+                        <th>Description</th>
+                        <th class="text-end">Debit</th>
+                        <th class="text-end">Credit</th>
+                        <th class="text-end">Balance</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach($stmtRows as $r)
+                    <tr class="{{ $r->type === 'pending_late' ? 'table-danger' : '' }}">
+                        <td>{{ \Carbon\Carbon::parse($r->date)->format('d-m-Y') }}</td>
+                        <td>
+                            {{ $r->description }}
+                            @if($r->type === 'pending_late')
+                            <span class="badge bg-danger ms-1">Pending</span>
+                            @endif
+                        </td>
+                        <td class="text-end">{{ $r->debit > 0 ? number_format($r->debit, 2) : '' }}</td>
+                        <td class="text-end">{{ $r->paid > 0 ? number_format($r->paid, 2) : '' }}</td>
+                        <td class="text-end">{{ $stmtBal($r->balance) }}</td>
+                    </tr>
+                    @endforeach
+                </tbody>
+                <tfoot class="table-light fw-bold">
+                    <tr>
+                        <td colspan="4" class="text-end">Closing Balance</td>
+                        <td class="text-end">{{ $stmtBal($feeStatement['totals']['closing']) }}</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+        @endif
+    </div>
+</div>
+@endif
 @endif

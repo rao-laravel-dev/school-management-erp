@@ -6,12 +6,17 @@ use App\Http\Controllers\Controller;
 use App\Models\AcademicYear;
 use App\Models\Enrollment;
 use App\Models\Student;
+use App\Models\SiteSetting;
 use App\Services\FeeVoucherService;
+use App\Traits\Exportable;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 
 // Student Ledger (T347): read-only fee statement of any student (all years, left / inactive / deleted too)
 class StudentLedgerController extends Controller
 {
+    use Exportable;
+
     // Search page; with ?student_id= (and optional ?academic_year_id=) it shows that student's statement
     public function index(Request $request)
     {
@@ -92,6 +97,80 @@ class StudentLedgerController extends Controller
         })->values();
 
         return response()->json(['results' => $results]);
+    }
+    // End Method
+
+    // Round 2: browser print (A4 portrait)
+    public function print(Request $request, int $studentId)
+    {
+        [$student, $enrollment, $statement] = $this->exportData($request, $studentId);
+
+        $siteSetting = SiteSetting::current();
+
+        return view('admin.student_ledger.print', compact('student', 'enrollment', 'statement', 'siteSetting'));
+    }
+    // End Method
+
+    public function pdf(Request $request, int $studentId)
+    {
+        [$student, $enrollment, $statement] = $this->exportData($request, $studentId);
+
+        $siteSetting = SiteSetting::current();
+        $logoPath    = $this->resolveLogoPath();
+
+        try {
+            return Pdf::loadView('admin.student_ledger.pdf', compact('student', 'enrollment', 'statement', 'siteSetting', 'logoPath'))
+                ->setPaper('a4', 'portrait')
+                ->download('student_ledger_' . $student->admission_no . '_' . now()->format('Y-m-d') . '.pdf');
+        } finally {
+            $this->cleanupLogo($logoPath);
+        }
+    }
+    // End Method
+
+    // Excel: GenericExport via Exportable (no own Export class). Excluded rows: "(Excluded)" + blank balance; pending late fee: "(Pending)"
+    public function excel(Request $request, int $studentId)
+    {
+        [$student, $enrollment, $statement] = $this->exportData($request, $studentId);
+
+        $rows = [];
+        if ($statement['opening'] !== null) {
+            $rows[] = ['', 'Opening Balance', '', '', '', $statement['opening']];
+        }
+        foreach ($statement['rows'] as $r) {
+            $rows[] = [
+                \Carbon\Carbon::parse($r->date)->format('d-m-Y'),
+                $r->description . ($r->excluded ? ' (Excluded)' : ($r->type === 'pending_late' ? ' (Pending)' : '')),
+                $r->amount > 0 ? $r->amount : '',
+                $r->discount > 0 ? $r->discount : '',
+                $r->paid > 0 ? $r->paid : '',
+                $r->balance === null ? '' : $r->balance,
+            ];
+        }
+        $rows[] = ['', 'Totals', $statement['totals']['amount'], $statement['totals']['discount'], $statement['totals']['paid'], $statement['totals']['closing']];
+
+        $title = 'Student Ledger - ' . $student->full_name . ' (' . $student->admission_no . ')'
+            . ($statement['year'] ? ' - ' . $statement['year']->name : '');
+
+        return $this->exportToExcel($rows, ['Date', 'Description', 'Amount', 'Discount', 'Paid', 'Balance'], $title, 'student_ledger_' . $student->admission_no, [], false);
+    }
+    // End Method
+
+    // Shared by print / pdf / excel: validated year, trashed student allowed, same statement() as the page
+    private function exportData(Request $request, int $studentId): array
+    {
+        $request->validate(['academic_year_id' => 'nullable|integer|exists:academic_years,id']);
+
+        $yearId  = $request->filled('academic_year_id') ? (int) $request->academic_year_id : null;
+        $student = Student::withTrashed()
+            ->with(['parent' => fn($p) => $p->withTrashed()])
+            ->findOrFail($studentId);
+
+        return [
+            $student,
+            $this->lastEnrollments([$student->id])->get($student->id),
+            app(FeeVoucherService::class)->statement($student->id, $yearId),
+        ];
     }
     // End Method
 
