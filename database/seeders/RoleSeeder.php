@@ -113,6 +113,7 @@ class RoleSeeder extends Seeder
             'access-fee-structures',
             'manage-fee-structures',
             'access-fee-collections',
+            'access-student-ledger',        // student_ledger.* (read-only fee statement)
             'manage-fee-collections',
             'manage-fee-due-dates',
             'manage-fee-vouchers',
@@ -211,6 +212,7 @@ class RoleSeeder extends Seeder
             'access-scan-attendance',       // web.php attendance.scan* (gate: student + staff)
             'access-leave-application',
             'access-front-office',
+            'access-student-ledger',        // student_ledger.* (read-only fee statement; no collect/receipt links without their own permission)
             // Fee + finance permissions receptionist se hata di (08-10-2026)
             'access-staff-attendance',
             'mark-staff-attendance',
@@ -257,6 +259,7 @@ class RoleSeeder extends Seeder
             'access-leave-application',
             'access-fee-structures',
             'access-fee-collections',
+            'access-student-ledger',        // student_ledger.* (read-only fee statement)
             'access-fee-types',
             'access-bank-accounts',
             'access-expense-categories',

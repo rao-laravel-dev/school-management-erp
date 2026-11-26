@@ -451,6 +451,176 @@ class FeeVoucherService
     }
 
     /**
+     * Fee statement of one student (admin Student Ledger, T347): charges + payments + late fee in date order with a running balance.
+     * ledger() above is NOT used or changed (portals keep it).
+     * - Charge row per fee row (due date); amount - discount is the debit. Excluded rows are kept (excluded = true) but never counted.
+     * - Payment row per receipt (payment_group_id, or the transaction id). A paid late fee is its own transaction (amount = fine),
+     *   so a group with fine shows a "Late fee" debit row first and the receipt total as the credit.
+     * - Pending late fee (runtime, pendingLateFees = same as Collect Fees) is a debit row and IS counted in the balance.
+     * - $academicYearId: rows before the year start become one opening balance, rows after the year end are dropped.
+     * Returns ['opening' => float|null (null = no year selected), 'rows' => Collection, 'totals' => [amount, discount, paid, closing], 'year' => ?AcademicYear]
+     */
+    public function statement(int $studentId, ?int $academicYearId = null): array
+    {
+        $fees = StudentFees::with(['feeType', 'feeAssignment'])
+            ->where('student_id', $studentId)
+            ->orderBy('due_date')
+            ->orderBy('id')
+            ->get();
+
+        $feeTitle = fn($f) => ($f->feeType->name ?? '-') . ($f->feeAssignment ? ' - ' . $f->feeAssignment->title : '');
+        $seq      = 0;
+        $rows     = collect();
+
+        foreach ($fees as $f) {
+            $month  = $this->monthOf($f);
+            // Row date = day the fee was generated / assigned (created_at); if that is later than the due date, the due date is kept
+            $due      = $f->due_date->toDateString();
+            $created  = $f->created_at ? $f->created_at->toDateString() : $due;
+            $rows[] = (object) [
+                'type'        => 'charge',
+                'date'        => min($created, $due),
+                'due_date'    => $due,
+                'order'       => 0,
+                'seq'         => $seq++,
+                'description' => $feeTitle($f) . ' (' . Carbon::parse($month . '-01')->format('M Y') . ')',
+                'amount'      => (float) $f->amount,
+                'discount'    => (float) $f->discount,
+                'debit'       => (float) $f->amount - (float) $f->discount,
+                'paid'        => 0.0,
+                'excluded'    => $f->status === 'excluded',
+                'status'      => $f->status,
+                'receipt_id'  => null,
+                'method'      => null,
+            ];
+        }
+
+        $feesById = $fees->where('status', '!=', 'excluded')->keyBy('id');
+
+        $payments = Transaction::whereIn('student_fee_id', $feesById->keys())
+            ->where('category', 'fee')
+            ->orderBy('id')
+            ->get()
+            ->groupBy(fn($t) => $t->payment_group_id ?: $t->id);
+
+        foreach ($payments as $receiptId => $group) {
+            $date  = $group->first()->transaction_date->toDateString();
+            $late  = (float) $group->sum('fine');
+            $total = (float) $group->sum('amount');
+
+            if ($late > 0) {
+                // Month of the paid late fee = month of the fee row it was charged against (same as the pending row)
+                $lateMonths = $group->filter(fn($t) => (float) $t->fine > 0)
+                    ->map(fn($t) => $feesById->get($t->student_fee_id))
+                    ->filter()
+                    ->map(fn($f) => Carbon::parse($this->monthOf($f) . '-01')->format('M Y'))
+                    ->unique()
+                    ->values();
+
+                $rows[] = (object) [
+                    'type'        => 'late_paid',
+                    'date'        => $date,
+                    'due_date'    => null,
+                    'order'       => 0,
+                    'seq'         => $seq++,
+                    'description' => $lateMonths->isNotEmpty() ? 'Late fee (' . $lateMonths->implode(', ') . ')' : 'Late fee',
+                    'amount'      => $late,
+                    'discount'    => 0.0,
+                    'debit'       => $late,
+                    'paid'        => 0.0,
+                    'excluded'    => false,
+                    'status'      => 'paid',
+                    'receipt_id'  => null,
+                    'method'      => null,
+                ];
+            }
+
+            $rows[] = (object) [
+                'type'        => 'payment',
+                'date'        => $date,
+                'due_date'    => null,
+                'order'       => 1,
+                'seq'         => $seq++,
+                'description' => 'Payment: ' . $group->map(fn($t) => $t->fine > 0
+                    ? 'Late fee'
+                    : (isset($feesById[$t->student_fee_id]) ? $feeTitle($feesById[$t->student_fee_id]) : '-'))
+                    ->unique()->implode(', '),
+                'amount'      => 0.0,
+                'discount'    => 0.0,
+                'debit'       => 0.0,
+                'paid'        => $total,
+                'excluded'    => false,
+                'status'      => null,
+                'receipt_id'  => $receiptId,
+                'method'      => $group->first()->payment_method,
+            ];
+        }
+
+        // Pending late fee: same source as the Collect Fees page
+        foreach ($this->pendingLateFees($studentId)->get($studentId, collect()) as $late) {
+            $rows[] = (object) [
+                'type'        => 'pending_late',
+                'date'        => $late->due_date,
+                'due_date'    => $late->due_date,
+                'order'       => 0,
+                'seq'         => $seq++,
+                'description' => 'Late fee (' . Carbon::parse($late->month . '-01')->format('M Y') . ')',
+                'amount'      => (float) $late->amount,
+                'discount'    => 0.0,
+                'debit'       => (float) $late->amount,
+                'paid'        => 0.0,
+                'excluded'    => false,
+                'status'      => 'pending',
+                'receipt_id'  => null,
+                'method'      => null,
+            ];
+        }
+
+        $rows = $rows->sortBy([['date', 'asc'], ['order', 'asc'], ['seq', 'asc']])->values();
+
+        // Year filter: earlier rows -> one opening balance, later rows dropped (no year or no dates = no filter)
+        $year    = $academicYearId ? AcademicYear::find($academicYearId) : null;
+        $opening = null;
+
+        if ($year && $year->start_date) {
+            $start   = $year->start_date->toDateString();
+            $opening = round($rows->filter(fn($r) => !$r->excluded && $r->date < $start)->sum(fn($r) => $r->debit - $r->paid), 2);
+            $rows    = $rows->filter(fn($r) => $r->date >= $start)->values();
+        }
+        if ($year && $year->end_date) {
+            $end  = $year->end_date->toDateString();
+            $rows = $rows->filter(fn($r) => $r->date <= $end)->values();
+        }
+
+        // Running balance (excluded rows have none and are not counted)
+        $running = (float) $opening;
+        foreach ($rows as $r) {
+            if ($r->excluded) {
+                $r->balance = null;
+                continue;
+            }
+            $running   += $r->debit - $r->paid;
+            $r->balance = round($running, 2);
+        }
+
+        $counted = $rows->where('excluded', false);
+
+        return [
+            'opening' => $opening,
+            'rows'    => $rows,
+            'totals'  => [
+                'amount'   => round($counted->sum('amount'), 2),
+                'discount' => round($counted->sum('discount'), 2),
+                'paid'     => round($counted->sum('paid'), 2),
+                'late'         => round($counted->whereIn('type', ['late_paid', 'pending_late'])->sum('amount'), 2), // summary card: paid + pending late fee
+                'late_pending' => round($counted->where('type', 'pending_late')->sum('amount'), 2),
+                'closing'  => round($running, 2),
+            ],
+            'year'    => $year,
+        ];
+    }
+
+    /**
      * Portal receipt check: the transaction (and, for a grouped receipt, EVERY transaction of the group)
      * must belong to a fee row of this student. The receipt PDF itself has no owner check.
      */

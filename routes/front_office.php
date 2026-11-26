@@ -42,6 +42,7 @@ use App\Http\Controllers\Backend\StaffIdCardTemplateController;
 use App\Http\Controllers\Backend\StudentCategoryController;
 use App\Http\Controllers\Backend\StudentHouseController;
 use App\Http\Controllers\Backend\StudentImportController;
+use App\Http\Controllers\Backend\StudentLedgerController; // NEW 25-11-26 (T347)
 use App\Http\Controllers\Backend\StudentPromotionController;
 use App\Http\Controllers\Backend\SyllabusStatusController;
 use App\Http\Controllers\Backend\TeacherTimetableController;
@@ -364,6 +365,16 @@ Route::middleware(['auth'])->group(function () {
                 Route::get('/voucher/{voucher}/pdf', 'pdf')->name('voucher.pdf');
                 Route::post('/voucher/{voucher}/cancel', 'cancel')->name('voucher.cancel');
             });
+        });
+    });
+
+    // ==========================================
+    // STUDENT LEDGER (read-only fee statement, T347)
+    // ==========================================
+    Route::prefix('student-ledger')->name('student_ledger.')->middleware(['can:access-student-ledger'])->group(function () {
+        Route::controller(StudentLedgerController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/search', 'search')->middleware('throttle:60,1')->name('search');
         });
     });
     // ==========================================
