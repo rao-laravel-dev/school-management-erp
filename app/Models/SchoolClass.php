@@ -25,6 +25,36 @@ class SchoolClass extends Model
         'status' => 'boolean',
     ];
 
+    // T358 R0: 2-digit class roll code derived from numeric_name (no column):
+    // numeric_name >= 1 -> 01..99 (Class 1 = 01); numeric_name <= 0 -> 95 + numeric_name (Kg-2 0 = 95, Kg-1 94, Prep 93, Nursery 92, Montessori 91)
+    public static function rollCodeFromNumeric($numeric): ?string
+    {
+        if ($numeric === null || $numeric === '') {
+            return null;
+        }
+        $n = (int) $numeric;
+        $code = $n >= 1 ? $n : 95 + $n;
+
+        return ($code >= 1 && $code <= 99) ? str_pad((string) $code, 2, '0', STR_PAD_LEFT) : null;
+    }
+
+    // Roll code of this class; throws a clear error when it is outside 01-99 or another class gives the same code
+    public function rollCode(): string
+    {
+        $code = self::rollCodeFromNumeric($this->numeric_name);
+        if ($code === null) {
+            throw new \Exception("Class '{$this->name}' has no valid roll code: its numeric name must be 1 to 99 (classes) or 0 to -94 (pre-primary).");
+        }
+
+        $clash = self::where('id', '!=', $this->id)->pluck('numeric_name')
+            ->contains(fn($n) => self::rollCodeFromNumeric($n) === $code);
+        if ($clash) {
+            throw new \Exception("Class '{$this->name}' roll code {$code} is also used by another class (check the numeric names on the Classes page).");
+        }
+
+        return $code;
+    }
+
     // Accessor for Name (ucwords)
     protected function name(): Attribute
     {

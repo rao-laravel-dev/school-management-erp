@@ -73,10 +73,19 @@ class StudentsExport implements FromCollection, WithHeadings, WithMapping, WithC
         }
         if ($this->keyword) {
             $keyword = $this->keyword;
-            $query->whereHas('student', function ($q) use ($keyword) {
-                $q->where('first_name', 'like', "%{$keyword}%")
-                    ->orWhere('last_name', 'like', "%{$keyword}%")
-                    ->orWhere('admission_no', 'like', "%{$keyword}%");
+            // old (name / admission no only):
+            // $query->whereHas('student', function ($q) use ($keyword) {
+            //     $q->where('first_name', 'like', "%{$keyword}%")
+            //         ->orWhere('last_name', 'like', "%{$keyword}%")
+            //         ->orWhere('admission_no', 'like', "%{$keyword}%");
+            // });
+            // T358 R0: same as the list filter, also match roll_no
+            $query->where(function ($k) use ($keyword) {
+                $k->whereHas('student', function ($q) use ($keyword) {
+                    $q->where('first_name', 'like', "%{$keyword}%")
+                        ->orWhere('last_name', 'like', "%{$keyword}%")
+                        ->orWhere('admission_no', 'like', "%{$keyword}%");
+                })->orWhere('roll_no', 'like', "%{$keyword}%");
             });
         }
 

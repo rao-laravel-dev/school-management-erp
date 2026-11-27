@@ -240,10 +240,19 @@ class StudentController extends Controller
         // 👈 NAYA: Keyword search (Student ke first_name, last_name, admission_no par)
         if ($request->filled('keyword')) {
             $keyword = $request->keyword;
-            $query->whereHas('student', function ($q) use ($keyword) {
-                $q->where('first_name', 'like', "%{$keyword}%")
-                    ->orWhere('last_name', 'like', "%{$keyword}%")
-                    ->orWhere('admission_no', 'like', "%{$keyword}%");
+            // old (name / admission no only):
+            // $query->whereHas('student', function ($q) use ($keyword) {
+            //     $q->where('first_name', 'like', "%{$keyword}%")
+            //         ->orWhere('last_name', 'like', "%{$keyword}%")
+            //         ->orWhere('admission_no', 'like', "%{$keyword}%");
+            // });
+            // T358 R0: also match roll_no of this (current session) enrollment
+            $query->where(function ($k) use ($keyword) {
+                $k->whereHas('student', function ($q) use ($keyword) {
+                    $q->where('first_name', 'like', "%{$keyword}%")
+                        ->orWhere('last_name', 'like', "%{$keyword}%")
+                        ->orWhere('admission_no', 'like', "%{$keyword}%");
+                })->orWhere('roll_no', 'like', "%{$keyword}%");
             });
         }
 
@@ -317,10 +326,19 @@ class StudentController extends Controller
         $this->applyStatusFilter($query, $request->input('status'));
         if ($request->filled('keyword')) {
             $keyword = $request->keyword;
-            $query->whereHas('student', function ($q) use ($keyword) {
-                $q->where('first_name', 'like', "%{$keyword}%")
-                    ->orWhere('last_name', 'like', "%{$keyword}%")
-                    ->orWhere('admission_no', 'like', "%{$keyword}%");
+            // old (name / admission no only):
+            // $query->whereHas('student', function ($q) use ($keyword) {
+            //     $q->where('first_name', 'like', "%{$keyword}%")
+            //         ->orWhere('last_name', 'like', "%{$keyword}%")
+            //         ->orWhere('admission_no', 'like', "%{$keyword}%");
+            // });
+            // T358 R0: same as the list filter, also match roll_no
+            $query->where(function ($k) use ($keyword) {
+                $k->whereHas('student', function ($q) use ($keyword) {
+                    $q->where('first_name', 'like', "%{$keyword}%")
+                        ->orWhere('last_name', 'like', "%{$keyword}%")
+                        ->orWhere('admission_no', 'like', "%{$keyword}%");
+                })->orWhere('roll_no', 'like', "%{$keyword}%");
             });
         }
 
@@ -385,11 +403,29 @@ class StudentController extends Controller
         $admission_no = $prefix . '-' . $yearPart . '-' . str_pad($admMaxSeq + 1, 4, '0', STR_PAD_LEFT);
 
         // --- Roll No preview ---
-        [$classCode, $sectionChar, $groupCode, $rollMaxSeq] = $this->buildRollSequence($classModel, $sectionModel, $groupModel, $activeYear->id);
-        $seqStr = str_pad($rollMaxSeq + 1, 2, '0', STR_PAD_LEFT);
-        $roll_no = $groupCode
-            ? "{$classCode}-{$groupCode}-{$sectionChar}-{$seqStr}"
-            : "{$classCode}-{$sectionChar}-{$seqStr}";
+        // old roll format (class-section-seq), kept for reference:
+        // [$classCode, $sectionChar, $groupCode, $rollMaxSeq] = $this->buildRollSequence($classModel, $sectionModel, $groupModel, $activeYear->id);
+        // $seqStr = str_pad($rollMaxSeq + 1, 2, '0', STR_PAD_LEFT);
+        // $roll_no = $groupCode
+        //     ? "{$classCode}-{$groupCode}-{$sectionChar}-{$seqStr}"
+        //     : "{$classCode}-{$sectionChar}-{$seqStr}";
+        // $roll_no = Enrollment::nextRollNo($activeYear); // T358 R0 first version (YY + 4-digit serial), replaced
+        // T358 R0 (rev 2): YY + class code + section digit + 2-digit serial (clear error message goes to the form)
+        try {
+            $roll_no = null;
+            if ($request->filled('student_id')) {
+                // edit form: same class + section as the student's current roll = keep that roll (group change alone does not change it)
+                $curRoll = Enrollment::where('student_id', $request->student_id)->where('academic_year_id', $activeYear->id)->value('roll_no');
+                if ($curRoll && Enrollment::hasRollPrefix($curRoll, Enrollment::rollPrefix($activeYear, $classModel, $sectionModel))) {
+                    $roll_no = $curRoll;
+                }
+            }
+            if (!$roll_no) {
+                $roll_no = Enrollment::nextRollNo($activeYear, $classModel, $sectionModel);
+            }
+        } catch (Exception $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()]);
+        }
 
         return response()->json([
             'success'      => true,
@@ -445,27 +481,31 @@ class StudentController extends Controller
             }
 
             // --- Roll No base (hamesha auto-generate, existing student ke liye bhi) ---
-            [$classCode, $sectionChar, $groupCode, $rollMaxSeq] = $this->buildRollSequence($classModel, $sectionModel, $groupModel, $academic_year_id);
-            $rollIncrement = $rollMaxSeq + 1;
+            // old roll format (class-section-seq), kept for reference:
+            // [$classCode, $sectionChar, $groupCode, $rollMaxSeq] = $this->buildRollSequence($classModel, $sectionModel, $groupModel, $academic_year_id);
+            // $rollIncrement = $rollMaxSeq + 1;
 
             // RETRY-GUARD — clash hone par khud agla number try karta hai
             $maxAttempts = 50;
             $attempt = 0;
-            $customNumericRollNo = null;
+            // $customNumericRollNo = Enrollment::nextRollNo($activeYear); // T358 R0 first version, replaced
+            $customNumericRollNo = Enrollment::nextRollNo($activeYear, $classModel, $sectionModel); // T358 R0 (rev 2): YY + class code + section digit + serial
 
             do {
                 if (!$isExistingStudent) {
                     $admission_no = $prefix . '-' . $yearPart . '-' . str_pad($admissionIncrement, 4, '0', STR_PAD_LEFT);
                 }
 
-                $seqStr = str_pad($rollIncrement, 2, '0', STR_PAD_LEFT);
-                $customNumericRollNo = $groupCode
-                    ? "{$classCode}-{$groupCode}-{$sectionChar}-{$seqStr}"
-                    : "{$classCode}-{$sectionChar}-{$seqStr}";
+                // old roll format lines (class-section-seq), kept for reference:
+                // $seqStr = str_pad($rollIncrement, 2, '0', STR_PAD_LEFT);
+                // $customNumericRollNo = $groupCode
+                //     ? "{$classCode}-{$groupCode}-{$sectionChar}-{$seqStr}"
+                //     : "{$classCode}-{$sectionChar}-{$seqStr}";
 
                 $usernameTaken  = User::where('username', $admission_no)->exists();   // 👈 admission_no check
                 $admissionTaken = Student::where('admission_no', $admission_no)->exists();
-                $rollTaken      = Enrollment::where('roll_no', $customNumericRollNo)
+                // T358 R0: roll no is school-wide unique per session (any class, withTrashed)
+                $rollTaken      = Enrollment::withTrashed()->where('roll_no', $customNumericRollNo)
                     ->where('academic_year_id', $academic_year_id)
                     ->exists();
 
@@ -474,14 +514,14 @@ class StudentController extends Controller
                     if (!$rollTaken) {
                         break;
                     }
-                    $rollIncrement++;
+                    $customNumericRollNo = Enrollment::nextRollNo($activeYear, $classModel, $sectionModel, (int) substr($customNumericRollNo, 5));
                 } else {
                     if (!$usernameTaken && !$admissionTaken && !$rollTaken) {
                         break;
                     }
 
                     if ($usernameTaken || $admissionTaken) $admissionIncrement++;   // 👈 dono checks se increment
-                    if ($rollTaken) $rollIncrement++;
+                    if ($rollTaken) $customNumericRollNo = Enrollment::nextRollNo($activeYear, $classModel, $sectionModel, (int) substr($customNumericRollNo, 5));
                 }
 
                 $attempt++;
@@ -1020,11 +1060,32 @@ class StudentController extends Controller
                     throw new Exception("Class configuration not found.");
                 }
 
-                [$classCode, $sectionChar, $groupCode, $rollMaxSeq] = $this->buildRollSequence($classModel, $sectionModel, $groupModel, $academic_year_id);
-                $seqStr = str_pad($rollMaxSeq + 1, 2, '0', STR_PAD_LEFT);
-                $customNumericRollNo = $groupCode
-                    ? "{$classCode}-{$groupCode}-{$sectionChar}-{$seqStr}"
-                    : "{$classCode}-{$sectionChar}-{$seqStr}";
+                // old roll format (class-section-seq), kept for reference:
+                // [$classCode, $sectionChar, $groupCode, $rollMaxSeq] = $this->buildRollSequence($classModel, $sectionModel, $groupModel, $academic_year_id);
+                // $seqStr = str_pad($rollMaxSeq + 1, 2, '0', STR_PAD_LEFT);
+                // $customNumericRollNo = $groupCode
+                //     ? "{$classCode}-{$groupCode}-{$sectionChar}-{$seqStr}"
+                //     : "{$classCode}-{$sectionChar}-{$seqStr}";
+
+                // T358 R0 first version (roll kept when already YY + 4-digit serial), replaced:
+                // if (!$currentEnrollment || !Enrollment::isNewRollNo($activeYear, $currentEnrollment->roll_no)) {
+                //     $customNumericRollNo = Enrollment::nextRollNo($activeYear);
+                //     ...
+                // }
+
+                // T358 R0 (rev 2): roll depends on class + section only. Same prefix (YY + class code + section digit) = keep the roll
+                // (a group change alone keeps it); a different class / section, or an old-format roll, gets a new one
+                $rollPrefix = Enrollment::rollPrefix($activeYear, $classModel, $sectionModel);
+                if (!$currentEnrollment || !Enrollment::hasRollPrefix($currentEnrollment->roll_no, $rollPrefix)) {
+                    $customNumericRollNo = Enrollment::nextRollNo($activeYear, $classModel, $sectionModel);
+                    $rollAttempt = 0;
+                    while (Enrollment::withTrashed()->where('academic_year_id', $academic_year_id)->where('roll_no', $customNumericRollNo)->exists()) {
+                        if (++$rollAttempt >= 50) {
+                            throw new Exception("Roll No generate nahi ho saka — 50 attempts ke baad bhi free number nahi mila.");
+                        }
+                        $customNumericRollNo = Enrollment::nextRollNo($activeYear, $classModel, $sectionModel, (int) substr($customNumericRollNo, 5));
+                    }
+                }
             }
 
             // =================================================================
@@ -1467,6 +1528,7 @@ class StudentController extends Controller
         return [$prefix, $yearPart, $maxSeq];
     }
 
+    // old roll format, kept for reference (T358 R0: no longer called, new rolls use Enrollment::nextRollNo())
     /**
      * Roll No generate karta hai: {ClassCode}-[{GroupCode}-]{SectionChar}-{Sequence}
      * Sequence hamesha class+section+group+session ke combination ke andar hi unique hai —

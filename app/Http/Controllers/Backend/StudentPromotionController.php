@@ -226,7 +226,8 @@ class StudentPromotionController extends Controller
                 }
 
                 $counts = ['promote' => 0, 'detain' => 0, 'passed_out' => 0];
-                $rollSeq = []; // target (class+section+group) ka chalta hua last number
+                // $rollSeq = []; // old: target (class+section+group) ka chalta hua last number
+                $lastRollSerial = []; // T358 R0 (rev 2): last roll serial used in this batch, per target class + section
 
                 foreach ($oldRows as $old) {
                     $action = $actions[$old->id];
@@ -254,24 +255,37 @@ class StudentPromotionController extends Controller
                     }
                     $groupModel = $groupId ? Group::find($groupId) : null;
 
-                    [$classCode, $sectionChar, $groupCode, $maxSeq] = $this->buildRollSequence($classModel, $sectionModel, $groupModel, $toYear->id);
-                    $key = $classModel->id . '-' . $sectionModel->id . '-' . ($groupId ?: 0);
-                    $seq = max($maxSeq, isset($rollSeq[$key]) ? $rollSeq[$key] : 0);
+                    // old roll format (class-section-seq per target), kept for reference:
+                    // [$classCode, $sectionChar, $groupCode, $maxSeq] = $this->buildRollSequence($classModel, $sectionModel, $groupModel, $toYear->id);
+                    // $key = $classModel->id . '-' . $sectionModel->id . '-' . ($groupId ?: 0);
+                    // $seq = max($maxSeq, isset($rollSeq[$key]) ? $rollSeq[$key] : 0);
+                    // do {
+                    //     $seq++;
+                    //     $seqStr = str_pad($seq, 2, '0', STR_PAD_LEFT);
+                    //     $rollNo = $groupCode
+                    //         ? "{$classCode}-{$groupCode}-{$sectionChar}-{$seqStr}"
+                    //         : "{$classCode}-{$sectionChar}-{$seqStr}";
+                    //     $taken = Enrollment::withTrashed()
+                    //         ->where('academic_year_id', $toYear->id)
+                    //         ->where('class_id', $classModel->id)
+                    //         ->where('section_id', $sectionModel->id)
+                    //         ->where('roll_no', $rollNo)
+                    //         ->exists();
+                    // } while ($taken);
+                    // $rollSeq[$key] = $seq;
 
-                    do {
-                        $seq++;
-                        $seqStr = str_pad($seq, 2, '0', STR_PAD_LEFT);
-                        $rollNo = $groupCode
-                            ? "{$classCode}-{$groupCode}-{$sectionChar}-{$seqStr}"
-                            : "{$classCode}-{$sectionChar}-{$seqStr}";
-                        $taken = Enrollment::withTrashed()
-                            ->where('academic_year_id', $toYear->id)
-                            ->where('class_id', $classModel->id)
-                            ->where('section_id', $sectionModel->id)
-                            ->where('roll_no', $rollNo)
-                            ->exists();
-                    } while ($taken);
-                    $rollSeq[$key] = $seq;
+                    // T358 R0 (rev 2): YY of the To session + To class code + To section digit + serial; counter per class + section
+                    // (a clear error such as "Section full" stops the whole batch, nothing is saved)
+                    $rollKey = $classModel->id . '-' . $sectionModel->id;
+                    try {
+                        $rollNo = Enrollment::nextRollNo($toYear, $classModel, $sectionModel, isset($lastRollSerial[$rollKey]) ? $lastRollSerial[$rollKey] : 0);
+                        while (Enrollment::withTrashed()->where('academic_year_id', $toYear->id)->where('roll_no', $rollNo)->exists()) {
+                            $rollNo = Enrollment::nextRollNo($toYear, $classModel, $sectionModel, (int) substr($rollNo, 5));
+                        }
+                    } catch (\Exception $e) {
+                        abort(response()->json(['success' => false, 'message' => $e->getMessage()], 422));
+                    }
+                    $lastRollSerial[$rollKey] = (int) substr($rollNo, 5);
 
                     Enrollment::create([
                         'student_id'       => $old->student_id,
@@ -423,6 +437,7 @@ class StudentPromotionController extends Controller
         return SchoolClass::where('status', 1)->orderByDesc('numeric_name')->value('id');
     } // End Method
 
+    // old roll format, kept for reference (T358 R0: no longer called, new rolls use Enrollment::nextRollNo())
     // StudentController::buildRollSequence jaisa hi rule (class + section + group + session)
     private function buildRollSequence($classModel, $sectionModel, $groupModel, $academicYearId): array
     {

@@ -27,6 +27,62 @@ class Enrollment extends Model
         'enroll_status' // ⚙️ (0=Inactive, 1=Active, 2=Promoted, 3=Detained, 4=Pending Approval, 5=Passed Out, 6=School Left)
     ];
 
+    // T358 R0: last 2 digits of the session start year (2026-2027 -> 26)
+    public static function rollYearPrefix(AcademicYear $year): string
+    {
+        if (!preg_match('/\d{4}/', (string) $year->name, $m)) {
+            throw new \Exception("Academic year name '{$year->name}' has no 4-digit start year, cannot build a roll no.");
+        }
+        return substr($m[0], 2);
+    }
+
+    // T358 R0 (rev 2): roll no = YY (session start year) + CC (class roll code) + S (section digit) + NN (serial per class+section)
+    // e.g. 2026-2027, Class 1, section A, 6th student = 2601106. Prefix YYCCS is unique per class+section, so a roll is unique school-wide.
+    // Class code comes from SchoolClass::rollCode() (numeric_name); section digit = first letter of sections.name (A=1 ... I=9).
+    public static function rollPrefix(AcademicYear $year, $class, $section): string
+    {
+        if (!$class) {
+            throw new \Exception('Class not found, cannot build a roll no.');
+        }
+        if (!$section) {
+            throw new \Exception('Section not found, cannot build a roll no.');
+        }
+
+        $letter = strtoupper(substr(trim((string) $section->name), 0, 1));
+        if (!preg_match('/^[A-I]$/', $letter)) {
+            throw new \Exception("Section '{$section->name}' cannot make a roll no: its name must start with a letter A to I (A=1 ... I=9).");
+        }
+
+        return self::rollYearPrefix($year) . $class->rollCode() . (ord($letter) - 64);
+    }
+
+    // True when $rollNo already is this prefix + 2-digit serial (old formats 10-A-01 / 260001 / 26011104 = false)
+    public static function hasRollPrefix($rollNo, string $prefix): bool
+    {
+        return (bool) preg_match('/^' . $prefix . '[0-9]{2}$/', (string) $rollNo);
+    }
+
+    // Next free roll no for this class + section in the session. $after = last serial the caller already used (batch / retry), result is above it.
+    // Callers keep their own retry loop (taken = same academic_year_id + same roll_no, any class, withTrashed).
+    public static function nextRollNo(AcademicYear $year, $class, $section, int $after = 0): string
+    {
+        $prefix = self::rollPrefix($year, $class, $section);
+
+        // max serial of this prefix in the session, including School Left and soft-deleted rows
+        $maxSerial = (int) self::withTrashed()
+            ->where('academic_year_id', $year->id)
+            ->where('roll_no', 'REGEXP', '^' . $prefix . '[0-9]{2}$')
+            ->selectRaw('MAX(CAST(SUBSTRING(roll_no, ' . (strlen($prefix) + 1) . ') AS UNSIGNED)) as max_serial')
+            ->value('max_serial');
+
+        $next = max($maxSerial, $after) + 1;
+        if ($next > 99) {
+            throw new \Exception('Section full (99 students), create another section.');
+        }
+
+        return $prefix . str_pad($next, 2, '0', STR_PAD_LEFT);
+    }
+
     // --- Relationships ---
 
     /**

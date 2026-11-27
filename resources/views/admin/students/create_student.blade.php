@@ -576,6 +576,10 @@ $validationErrorsJson = json_encode($errors->all());
                                 $("#admission_no").val(res.admission_no);
                             }
                             $("#roll_number").val(res.roll_no);
+                        } else {
+                            // T358 R0: clear roll error (e.g. "Section full (99 students), create another section.")
+                            $("#roll_number").val('');
+                            toastr.error(res.message || 'Roll no could not be generated.');
                         }
                     },
                     error: function() {
