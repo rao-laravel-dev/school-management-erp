@@ -82,6 +82,8 @@ class PrintReportCardController extends Controller
             ->values()
             ->map(fn ($e) => [ // sirf zaroori fields (students table mein name/father_name column nahi hain)
                 'id'          => $e->id,
+                'admission_no' => $e->student->admission_no, // T346: same columns as the other print pages
+                'photo'       => $e->student->photo_url,
                 'roll_no'     => $e->roll_no,
                 'name'        => $e->student->full_name,
                 'father_name' => optional($e->student->parent)->father_name,

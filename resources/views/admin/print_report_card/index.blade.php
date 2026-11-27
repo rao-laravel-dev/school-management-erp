@@ -52,36 +52,46 @@
             </div>
         </div>
 
-        <div id="studentsWrapper" class="d-none">
-            <hr>
-            <div class="d-flex align-items-center justify-content-between mb-2">
-                <div class="form-check">
-                    <input class="form-check-input" type="checkbox" id="selectAll">
-                    <label class="form-check-label" for="selectAll">Select All</label>
-                </div>
-                <button type="button" class="btn btn-primary btn-sm px-3" id="printBtn">
-                    <i class="bx bx-printer"></i> Generate &amp; Print
-                </button>
-            </div>
-
-            <table id="studentsTable" class="table table-sm table-bordered w-100">
-                <thead>
-                    <tr>
-                        <th width="40"></th>
-                        <th>Roll No</th>
-                        <th>Name</th>
-                        <th>Father Name</th>
-                    </tr>
-                </thead>
-                <tbody></tbody>
-            </table>
-        </div>
-
-        <div id="emptyState" class="text-center text-muted py-4 d-none">
-            <i class="bx bx-info-circle"></i> No students found with a result for this exam.
-        </div>
+        {{-- old: #studentsWrapper (select all + table) and #emptyState sat inside this card body and were filled on Exam / Section change; now a Search button + a results card below (same as Print Marksheet) --}}
 
     </div>
+    <div class="card-footer bg-transparent text-end">
+        <button type="button" class="btn btn-sm btn-primary px-4" id="searchBtn">
+            <i class="bx bx-search"></i> Search
+        </button>
+    </div>
+</div>
+
+{{-- Results card: appears only after Search --}}
+<div class="card mt-3 d-none" id="studentsWrapper">
+    <div class="card-header d-flex justify-content-between align-items-center bg-transparent">
+        <div class="form-check mb-0">
+            <input class="form-check-input" type="checkbox" id="selectAll">
+            <label class="form-check-label" for="selectAll">Select All</label>
+        </div>
+        <button type="button" class="btn btn-success btn-sm px-3" id="printBtn">
+            <i class="bx bx-printer"></i> Generate &amp; Print
+        </button>
+    </div>
+    <div class="card-body">
+        <table id="studentsTable" class="table table-bordered w-100">
+            <thead>
+                <tr>
+                    <th width="40"></th>
+                    <th>Photo</th>
+                    <th>Admission No</th>
+                    <th>Roll No</th>
+                    <th>Student Name</th>
+                    <th>Father Name</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+</div>
+
+<div id="emptyState" class="alert alert-danger d-none mt-3">
+    <i class="bx bx-error-circle"></i> No published results found for this selection.
 </div>
 
 {{-- hidden form used to submit selected enrollment_ids + open print view in a new tab --}}
@@ -128,13 +138,21 @@
         });
 
         // ---------- Exam/Class/Section -> Students ----------
+        // T346: rows load only when Search is clicked (old: loadStudents ran on Exam / Section change)
         function loadStudents() {
             const examId = $('#exam_id').val();
             const classId = $('#class_id').val();
             const sectionId = $('#section_id').val();
 
             resetStudents();
-            if (!examId || !classId || !sectionId) return;
+            if (!examId || !classId || !sectionId || !$('#template_id').val()) {
+                toastr.error('Please select Exam, Class, Section and Template.');
+                return;
+            }
+
+            const $btn = $('#searchBtn').prop('disabled', true);
+            const originalHtml = $btn.html();
+            $btn.html('<span class="spinner-border spinner-border-sm"></span> Searching...');
 
             $.post("{{ route('print_report_card.get_students') }}", {
                 _token: "{{ csrf_token() }}",
@@ -150,7 +168,9 @@
                 let rows = '';
                 students.forEach(s => {
                     rows += `<tr>
-                        <td><input type="checkbox" class="student-check" value="${s.id}"></td>
+                        <td><input type="checkbox" class="form-check-input student-check" value="${s.id}"></td>
+                        <td><img src="${s.photo}" alt="" style="width:36px;height:36px;object-fit:cover;border-radius:50%;"></td>
+                        <td>${s.admission_no || '-'}</td>
                         <td>${s.roll_no || '-'}</td>
                         <td>${s.name || '-'}</td>
                         <td>${s.father_name || '-'}</td>
@@ -162,10 +182,14 @@
                 $('#selectAll').prop('checked', false);
             }).fail(function () {
                 toastr.error('Unable to load students.');
+            }).always(function () {
+                $btn.prop('disabled', false).html(originalHtml);
             });
         }
 
-        $('#exam_id, #section_id').on('change', loadStudents);
+        $('#searchBtn').on('click', loadStudents);
+        // a changed filter hides the old list, the user presses Search again
+        $('#exam_id, #section_id, #template_id').on('change', resetStudents);
 
         // ---------- Select all ----------
         $(document).on('change', '#selectAll', function () {

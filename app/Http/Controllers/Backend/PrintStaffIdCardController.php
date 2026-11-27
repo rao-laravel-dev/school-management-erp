@@ -37,9 +37,10 @@ class PrintStaffIdCardController extends Controller
             ->where('status', 1)
             ->with(['teacher', 'accountant', 'receptionist', 'librarian', 'teacherWithTrashed', 'accountantWithTrashed', 'receptionistWithTrashed', 'librarianWithTrashed', 'roles']) // roles: staff_code accessor N+1 se bachne ke liye
             // old: (no orderBy, oldest first)
-            ->orderByDesc('users.id') // newest registered first, same as student list
+            // old: ->orderByDesc('users.id') // newest registered first, same as student list
             ->get()
             ->reject(fn ($user) => $user->isStaffTrashed()) // no card for a trashed staff profile
+            ->sortBy(fn ($user) => (string) $user->staff_code, SORT_NATURAL) // T346: staff ID ascending (natural order)
             ->values(); // keep a JSON array for print.blade.php (data.length / forEach)
 
         $staff =$staffMembers->map(function ($user) {
@@ -69,8 +70,9 @@ class PrintStaffIdCardController extends Controller
             ->withoutSuperadmin()
             ->with(['teacher', 'accountant', 'receptionist', 'librarian', 'teacherWithTrashed', 'accountantWithTrashed', 'receptionistWithTrashed', 'librarianWithTrashed', 'roles'])
             // old: (no orderBy, oldest first)
-            ->orderByDesc('users.id') // printed cards follow the list order (newest first)
-            ->get();
+            // old: ->orderByDesc('users.id') // printed cards follow the list order (newest first)
+            ->get()
+            ->sortBy(fn ($user) => (string) $user->staff_code, SORT_NATURAL); // T346: printed cards follow the list order (staff ID ascending)
 
         // Card "Valid" = active session ki dates; null = view purana now() wala value dikhaye
         $activeYear = AcademicYear::where('is_current', 1)->first(['start_date', 'end_date']);

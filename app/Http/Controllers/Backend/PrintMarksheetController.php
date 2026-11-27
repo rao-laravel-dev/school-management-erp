@@ -61,7 +61,8 @@ class PrintMarksheetController extends Controller
 
         $examYearId = Exam::whereKey($examId)->value('academic_year_id');
 
-        $enrollments = Enrollment::with('student')
+        // old: Enrollment::with('student') (T346: parent loaded for the Father Name column)
+        $enrollments = Enrollment::with('student.parent')
             ->where('class_id', $classId)
             ->where('section_id', $sectionId)
             ->when($examYearId, function ($q) use ($examYearId) {
@@ -80,6 +81,8 @@ class PrintMarksheetController extends Controller
                     'admission_no'  => $enrollment->student->admission_no ?? '',
                     'name'          => trim(($enrollment->student->first_name ?? '') . ' ' . ($enrollment->student->last_name ?? '')),
                     'roll_number'   => $enrollment->roll_no ?? '',
+                    'father_name'   => optional($enrollment->student->parent)->father_name ?: '-',
+                    'photo'         => $enrollment->student->photo_url,
                 ];
             });
 

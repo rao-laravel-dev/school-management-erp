@@ -29,12 +29,13 @@
                     @endforeach
                 </select>
             </div>
-            <div class="col-md-3 d-flex align-items-end">
-                <button type="button" id="loadStaffBtn" class="btn btn-sm btn-primary w-100">
-                    <i class="bx bx-search"></i> Show Staff
-                </button>
-            </div>
+            {{-- old: Show Staff button in a col-md-3 here (now a Search button in the card footer, same as Print Marksheet) --}}
         </div>
+    </div>
+    <div class="card-footer bg-transparent text-end">
+        <button type="button" id="loadStaffBtn" class="btn btn-sm btn-primary px-4">
+            <i class="bx bx-search"></i> Search
+        </button>
     </div>
 </div>
 
@@ -92,6 +93,10 @@ $(function() {
             return;
         }
 
+        const $btn = $('#loadStaffBtn').prop('disabled', true);
+        const originalHtml = $btn.html();
+        $btn.html('<span class="spinner-border spinner-border-sm"></span> Searching...');
+
         $.get('/print-staff-id-card/get-staff/' + role, function(data) {
             $('#staffListBody').empty();
             $('#selectAllStaff').prop('checked', false);
@@ -115,11 +120,22 @@ $(function() {
             });
             $('#staffListBody').html(rows);
             $('#staffListWrapper').show();
+        }).fail(function() {
+            toastr.error('Could not load staff.');
+        }).always(function() {
+            $btn.prop('disabled', false).html(originalHtml);
         });
     });
 
     $('#selectAllStaff').on('change', function() {
         $('.staffCheckbox').prop('checked', $(this).is(':checked'));
+    });
+
+    // keep Select All in sync with the row checkboxes
+    $(document).on('change', '.staffCheckbox', function() {
+        const total = $('.staffCheckbox').length;
+        const checked = $('.staffCheckbox:checked').length;
+        $('#selectAllStaff').prop('checked', total > 0 && total === checked);
     });
 
     $('#printSelectedBtn').on('click', function() {

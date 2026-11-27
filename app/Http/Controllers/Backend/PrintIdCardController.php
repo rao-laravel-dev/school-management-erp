@@ -40,14 +40,17 @@ class PrintIdCardController extends Controller
     public function getStudents($classId, $sectionId)
     {
         $sessionId = $this->getActiveSessionId();
-        $enrollments = Enrollment::with('student')
+        // old: Enrollment::with('student') (T346: parent loaded for the Father Name column)
+        $enrollments = Enrollment::with('student.parent')
             ->where('class_id', $classId)
             ->where('section_id', $sectionId)
             ->when($sessionId, fn($q) => $q->where('academic_year_id', $sessionId)) // promote ke baad purane saal ki row na aaye
             ->where('enroll_status', '!=', Enrollment::STATUS_LEFT) // School Left student ka ID card nahi
             ->whereHas('student') // soft-deleted student wali enrollment skip (warna null crash)
-            ->orderByDesc('student_id') // naya registered student sab se upar (students.id = registration order)
-            ->get();
+            // old: ->orderByDesc('student_id') // naya registered student sab se upar (students.id = registration order)
+            ->get()
+            ->sortBy('roll_no', SORT_NATURAL) // T346: roll no ascending (roll_no is a string, natural order: 2 before 10), same as Marksheet / Report Card lists
+            ->values();
 
         $students = $enrollments->map(function ($enrollment) {
             $student = $enrollment->student;
@@ -56,7 +59,8 @@ class PrintIdCardController extends Controller
                 'admission_no'  => $student->admission_no,
                 'name'          => trim($student->first_name . ' ' . $student->last_name),
                 'roll_no'       => $enrollment->roll_no,
-                'photo'         => $student->photo_url, // accessor: storage + public dono paths check karta hai
+                'father_name'   => optional($student->parent)->father_name ?: '-',
+                'photo'        => $student->photo_url, // accessor: storage + public dono paths check karta hai
             ];
         });
 
@@ -81,8 +85,10 @@ class PrintIdCardController extends Controller
             ->when($sessionId, fn($q) => $q->where('academic_year_id', $sessionId)) // purane saal ki enrollment ka card nahi banta
             ->where('enroll_status', '!=', Enrollment::STATUS_LEFT) // School Left student ka card nahi banta
             ->whereHas('student') // soft-deleted student ka card nahi banta
-            ->orderByDesc('student_id') // print order = list order (newest registered first)
-            ->get();
+            // old: ->orderByDesc('student_id') // print order = list order (newest registered first)
+            ->get()
+            ->sortBy('roll_no', SORT_NATURAL) // T346: print order = list order (roll no ascending)
+            ->values();
 
         // Card "Valid" = active session ki dates (enrollment ka session nahi); null = view purana now() wala value dikhaye
         $activeYear = AcademicYear::where('is_current', 1)->first(['start_date', 'end_date']);

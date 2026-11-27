@@ -71,9 +71,12 @@
             <thead>
                 <tr>
                     <th style="width:40px;"></th>
+                    <th>Photo</th>
                     <th>Admission No</th>
+                    <th>Roll No</th>
                     <th>Student Name</th>
-                    <th>Roll Number</th>
+                    <th>Father Name</th>
+                    {{-- old: Admission No | Student Name | Roll Number --}}
                 </tr>
             </thead>
             <tbody></tbody>
@@ -90,7 +93,7 @@
     $(function() {
 
         function studentRowsEmptyState() {
-            return `<tr><td colspan="4">
+            return `<tr><td colspan="6">
                 <div class="alert alert-danger d-flex align-items-center gap-2 mb-0">
                     <i class='bx bx-error-circle'></i> No published results found for this selection.
                 </div>
@@ -144,10 +147,13 @@
                         students.forEach(s => {
                             rows += `<tr>
                                 <td><input type="checkbox" class="form-check-input student-check" value="${s.enrollment_id}"></td>
+                                <td><img src="${s.photo}" alt="" style="width:36px;height:36px;object-fit:cover;border-radius:50%;"></td>
                                 <td>${s.admission_no}</td>
-                                <td>${s.name}</td>
                                 <td>${s.roll_number}</td>
+                                <td>${s.name}</td>
+                                <td>${s.father_name}</td>
                             </tr>`;
+                            // old: admission_no | name | roll_number
                         });
                     }
                     $('#checkAll').prop('checked', false);

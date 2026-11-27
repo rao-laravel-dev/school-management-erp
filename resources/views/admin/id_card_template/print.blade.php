@@ -35,12 +35,13 @@
                     @endforeach
                 </select>
             </div>
-            <div class="col-md-2 d-flex align-items-end">
-                <button type="button" id="loadStudentsBtn" class="btn btn-sm btn-primary w-100">
-                    <i class="bx bx-search"></i> Show Students
-                </button>
-            </div>
+            {{-- old: Show Students button in a col-md-2 here (now a Search button in the card footer, same as Print Marksheet) --}}
         </div>
+    </div>
+    <div class="card-footer bg-transparent text-end">
+        <button type="button" id="loadStudentsBtn" class="btn btn-sm btn-primary px-4">
+            <i class="bx bx-search"></i> Search
+        </button>
     </div>
 </div>
 
@@ -62,8 +63,10 @@
                         <th width="40"></th>
                         <th width="50">Photo</th>
                         <th>Admission No</th>
-                        <th>Name</th>
                         <th>Roll No</th>
+                        <th>Student Name</th>
+                        <th>Father Name</th>
+                        {{-- old: Admission No | Name | Roll No --}}
                     </tr>
                 </thead>
                 <tbody id="studentListBody"></tbody>
@@ -119,6 +122,10 @@ $(function() {
             return;
         }
 
+        const $btn = $('#loadStudentsBtn').prop('disabled', true);
+        const originalHtml = $btn.html();
+        $btn.html('<span class="spinner-border spinner-border-sm"></span> Searching...');
+
         $.get('/print-id-card/get-students/' + classId + '/' + sectionId, function(data) {
             $('#studentListBody').empty();
             $('#selectAllStudents').prop('checked', false);
@@ -137,17 +144,30 @@ $(function() {
                         <td><input type="checkbox" class="form-check-input studentCheckbox" value="${s.enrollment_id}"></td>
                         <td><img src="${s.photo}" width="35" height="35" style="object-fit:cover;border-radius:4px;"></td>
                         <td>${s.admission_no}</td>
-                        <td>${s.name}</td>
                         <td>${s.roll_no}</td>
+                        <td>${s.name}</td>
+                        <td>${s.father_name}</td>
                     </tr>`;
+                // old: admission_no | name | roll_no
             });
             $('#studentListBody').html(rows);
             $('#studentListWrapper').show();
+        }).fail(function() {
+            toastr.error('Could not load students.');
+        }).always(function() {
+            $btn.prop('disabled', false).html(originalHtml);
         });
     });
 
     $('#selectAllStudents').on('change', function() {
         $('.studentCheckbox').prop('checked', $(this).is(':checked'));
+    });
+
+    // keep Select All in sync with the row checkboxes
+    $(document).on('change', '.studentCheckbox', function() {
+        const total = $('.studentCheckbox').length;
+        const checked = $('.studentCheckbox:checked').length;
+        $('#selectAllStudents').prop('checked', total > 0 && total === checked);
     });
 
     $('#printSelectedBtn').on('click', function() {
