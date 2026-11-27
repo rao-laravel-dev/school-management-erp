@@ -44,6 +44,8 @@ Thumbs.db
 *.md
 # Seeder with demo passwords (local only)
 /database/seeders/UserSeeder.php
+# Core users seeder (superadmin/admin passwords, local only)
+/database/seeders/CoreUserSeeder.php
 # User uploads (never in git)
 /public/uploads/*
 # Static app assets + upload-folder script guard stay tracked
