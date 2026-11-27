@@ -6,11 +6,12 @@
     ['label' => 'All Students', 'url' => route('students.index')],
 ]" />
 
-{{-- old: row-cols-xl-4 (School Left card added, 5 columns) --}}
-<div class="row row-cols-1 row-cols-md-2 row-cols-xl-5 mb-3 align-items-center">
+{{-- old: row-cols-xl-4 (School Left card added, 5 columns); T356: Passed Out card added, 6 columns --}}
+<div class="row row-cols-1 row-cols-md-2 row-cols-xl-6 mb-3 align-items-center">
 
     <div class="col">
-        <div class="card radius-10 border-start border-0 border-3 border-primary shadow-sm mb-0">
+        {{-- T356: card click sets the Status filter (Total = All) --}}
+        <div class="card radius-10 border-start border-0 border-3 border-primary shadow-sm mb-0 student-status-card" data-status="" role="button" style="cursor:pointer;" title="Show all students">
             <div class="card-body p-3">
                 <div class="d-flex align-items-center">
                     <div>
@@ -26,7 +27,7 @@
     </div>
 
     <div class="col">
-        <div class="card radius-10 border-start border-0 border-3 border-success shadow-sm mb-0">
+        <div class="card radius-10 border-start border-0 border-3 border-success shadow-sm mb-0 student-status-card" data-status="active" role="button" style="cursor:pointer;" title="Show active students">
             <div class="card-body p-3">
                 <div class="d-flex align-items-center">
                     <div>
@@ -58,7 +59,7 @@
     </div>
 
     <div class="col">
-        <div class="card radius-10 border-start border-0 border-3 border-dark shadow-sm mb-0">
+        <div class="card radius-10 border-start border-0 border-3 border-dark shadow-sm mb-0 student-status-card" data-status="left" role="button" style="cursor:pointer;" title="Show School Left students">
             <div class="card-body p-3">
                 <div class="d-flex align-items-center">
                     <div>
@@ -67,6 +68,23 @@
                     </div>
                     <div class="widgets-icons-2 rounded-circle bg-light text-dark ms-auto" style="width: 45px; height: 45px; line-height: 45px;">
                         <i class='bx bx-log-out'></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- T356: Passed Out card (latest enrollment passed out; click sets the Status filter) --}}
+    <div class="col">
+        <div class="card radius-10 border-start border-0 border-3 border-secondary shadow-sm mb-0 student-status-card" data-status="passed_out" role="button" style="cursor:pointer;" title="Show Passed Out students">
+            <div class="card-body p-3">
+                <div class="d-flex align-items-center">
+                    <div>
+                        <p class="mb-0 text-secondary small">Passed Out</p>
+                        <h5 class="my-0 fw-bold text-secondary" id="passed-out-count">{{ $passedOutCount }}</h5>
+                    </div>
+                    <div class="widgets-icons-2 rounded-circle bg-light text-secondary ms-auto" style="width: 45px; height: 45px; line-height: 45px;">
+                        <i class='bx bxs-graduation'></i>
                     </div>
                 </div>
             </div>
@@ -160,10 +178,12 @@
                         <label class="form-label">Status</label>
                         <select id="filter-status" class="form-select form-select-sm">
                             <option value="">All</option>
-                            <option value="active">Active</option>
+                            {{-- old: <option value="active">Active</option> ; T356: default filter = Active --}}
+                            <option value="active" selected>Active</option>
                             <option value="inactive">Inactive</option>
                             <option value="pending">Pending</option>
                             <option value="left">School Left</option>
+                            <option value="passed_out">Passed Out</option>
                         </select>
                     </div>
                     <div class="col-md-3 mt-2">
@@ -338,8 +358,15 @@
         let headerKeyword = new URLSearchParams(window.location.search).get('keyword');
         if (headerKeyword) {
             $('#filter-keyword').val(headerKeyword);
+            $('#filter-status').val(''); // T356: a searched person may be Pending / School Left, so search in All
             fetchStudents();
         }
+
+        // T356: status cards set the Status filter and reload the list (Total = All)
+        $(document).on('click', '.student-status-card', function() {
+            $('#filter-status').val($(this).data('status') || '');
+            fetchStudents();
+        });
 
         // --- CENTRAL FUNCTION: LOAD DEPENDENT DROPDOWNS ---
         function loadDependentDropdowns(class_id) {

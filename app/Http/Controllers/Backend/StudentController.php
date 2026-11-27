@@ -62,6 +62,7 @@ class StudentController extends Controller
         $activeCount = $counts['active'];
         $inactiveCount = $counts['inactive']; // 0 aur Pending 2 (School Left alag card)
         $leftCount = $counts['left'];
+        $passedOutCount = $counts['passed_out']; // T356
 
         // 2. Aapka purana Enrollment data fetch karne ka logic
         $sessionId = $this->getActiveSessionId();
@@ -73,6 +74,7 @@ class StudentController extends Controller
             'group'
         ])
             ->whereHas('student') // soft-deleted student wali enrollment skip (warna table_rows 500)
+            ->whereHas('student', fn($q) => $q->where('status', Student::STATUS_ACTIVE)) // T356: default Status filter = Active (old: all statuses)
             ->when($sessionId, fn($q) => $q->where(fn($w) => AcademicYear::whereCurrentOrGap($w))) // promote ke baad purane saal ki row dobara na aaye (gap class ke Active students bhi)
             ->latest()
             ->get();
@@ -89,7 +91,8 @@ class StudentController extends Controller
             'totalCount',
             'activeCount',
             'inactiveCount',
-            'leftCount'
+            'leftCount',
+            'passedOutCount'
         ));
     }
 // End Method
@@ -105,12 +108,20 @@ class StudentController extends Controller
             'inactive' => User::whereIn('status', [0, 2])->whereHas('studentProfile', $notLeft)->count(),
             'pending' => User::where('status', 2)->whereHas('studentProfile', $notLeft)->count(),
             'left' => User::whereHas('studentProfile', fn($q) => $q->where('status', Student::STATUS_LEFT))->count(),
+            // T356: Passed Out is not a students.status; it is the latest enrollment's enroll_status 5 (School Left students excluded)
+            'passed_out' => Enrollment::latestPassedOut()->whereHas('student', fn($q) => $q->where('status', '!=', Student::STATUS_LEFT))->count(),
         ];
     }
 
     // Status filter (active / inactive / pending / left) students.status par; khali ya galat value = sab
     private function applyStatusFilter($query, $status)
     {
+        // T356: passed_out = latest enrollment is Passed Out (callers drop the current-session scope for it)
+        if ($status === 'passed_out') {
+            $query->latestPassedOut()->whereHas('student', fn($q) => $q->where('status', '!=', Student::STATUS_LEFT));
+            return $query;
+        }
+
         if ($status !== null && isset(Student::STATUS_FILTERS[$status])) {
             $query->whereHas('student', fn($q) => $q->where('status', Student::STATUS_FILTERS[$status]));
         }
@@ -223,7 +234,8 @@ class StudentController extends Controller
         $sessionId = $this->getActiveSessionId();
         $query = Enrollment::with(['student.user', 'schoolClass', 'section', 'group'])
             ->whereHas('student') // soft-deleted student wali enrollment skip
-            ->when($sessionId, fn($q) => $q->where(fn($w) => AcademicYear::whereCurrentOrGap($w))); // sirf current session ki enrollment (+ gap class ke Active students)
+            // old: ->when($sessionId, ...) ; T356: Passed Out filter looks at the latest enrollment of any session
+            ->when($sessionId && $request->input('status') !== 'passed_out', fn($q) => $q->where(fn($w) => AcademicYear::whereCurrentOrGap($w))); // sirf current session ki enrollment (+ gap class ke Active students)
 
         // 2. Dynamic Filtering (Condition checks)
         if ($request->filled('class_id')) {
@@ -312,7 +324,8 @@ class StudentController extends Controller
         $sessionId = $this->getActiveSessionId();
         $query = Enrollment::with(['student.user', 'student.parent', 'schoolClass', 'section', 'group'])
             ->whereHas('student') // soft-deleted student wali enrollment skip
-            ->when($sessionId, fn($q) => $q->where(fn($w) => AcademicYear::whereCurrentOrGap($w))); // sirf current session ki enrollment (+ gap class ke Active students)
+            // old: ->when($sessionId, ...) ; T356: Passed Out filter looks at the latest enrollment of any session
+            ->when($sessionId && $request->input('status') !== 'passed_out', fn($q) => $q->where(fn($w) => AcademicYear::whereCurrentOrGap($w))); // sirf current session ki enrollment (+ gap class ke Active students)
 
         if ($request->filled('class_id')) {
             $query->where('class_id', $request->class_id);
@@ -1457,7 +1470,11 @@ class StudentController extends Controller
     // 1. Trash List
     public function StudentTrash()
     {
-        $trashedStudents = Student::onlyTrashed()->latest()->get();
+        // old: $trashedStudents = Student::onlyTrashed()->latest()->get();
+        // T356: roll no of the latest enrollment (enrollment may be soft-deleted too, so withTrashed)
+        $trashedStudents = Student::onlyTrashed()
+            ->with(['enrollments' => fn($q) => $q->withTrashed()->orderByDesc('id')])
+            ->latest()->get();
         return view('admin.students.trash', compact('trashedStudents'));
     }
 

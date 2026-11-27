@@ -56,7 +56,8 @@ class StudentsExport implements FromCollection, WithHeadings, WithMapping, WithC
             'section',
             'group',
         ])->whereHas('student') // soft-deleted student wali enrollment skip
-            ->when($sessionId, fn($q) => $q->where(fn($w) => AcademicYear::whereCurrentOrGap($w))); // sirf current session ki enrollment (+ gap class ke Active students)
+            // old: ->when($sessionId, ...) ; T356: Passed Out filter looks at the latest enrollment of any session
+            ->when($sessionId && $this->status !== 'passed_out', fn($q) => $q->where(fn($w) => AcademicYear::whereCurrentOrGap($w))); // sirf current session ki enrollment (+ gap class ke Active students)
 
         if ($this->classId) {
             $query->where('class_id', $this->classId);
@@ -68,7 +69,9 @@ class StudentsExport implements FromCollection, WithHeadings, WithMapping, WithC
             $query->where('group_id', $this->groupId);
         }
         // Status filter (list jaisa): active / inactive / pending / left
-        if ($this->status !== null && isset(Student::STATUS_FILTERS[$this->status])) {
+        if ($this->status === 'passed_out') { // T356: same as the list filter
+            $query->latestPassedOut()->whereHas('student', fn($q) => $q->where('status', '!=', Student::STATUS_LEFT));
+        } elseif ($this->status !== null && isset(Student::STATUS_FILTERS[$this->status])) {
             $query->whereHas('student', fn($q) => $q->where('status', Student::STATUS_FILTERS[$this->status]));
         }
         if ($this->keyword) {

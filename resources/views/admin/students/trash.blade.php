@@ -32,7 +32,9 @@
                                 <th>#</th>
                                 <th>Profile</th>
                                 <th>Full Name</th>
-                                <th>Email</th>
+                                {{-- old: <th>Email</th> (was always empty) --}}
+                                <th>Admission No</th>
+                                <th>Roll No</th>
                                 <th>Deleted At</th>
                                 <th class="text-center">Action</th>
                             </tr>
@@ -48,7 +50,9 @@
                                 <td>
                                     <div class="text-primary fw-bold">{{ ucfirst($item->first_name) }} {{ ucfirst($item->last_name) }}</div>
                                 </td>
-                                <td>{{ $item->email }}</td>
+                                {{-- old: <td>{{ $item->email }}</td> --}}
+                                <td>{{ $item->admission_no }}</td>
+                                <td>{{ optional($item->enrollments->first())->roll_no ?: '-' }}</td>
                                 <td>
                                     <span class="text-muted small">
                                         {{ $item->deleted_at ? $item->deleted_at->format('d M, Y') : 'N/A' }}
@@ -70,7 +74,7 @@
                             </tr>
                             @empty
                             <tr>
-                                <td colspan="6" class="text-center">No trashed students found.</td>
+                                <td colspan="7" class="text-center">No trashed students found.</td>
                             </tr>
                             @endforelse
                         </tbody>

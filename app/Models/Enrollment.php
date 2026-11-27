@@ -83,6 +83,13 @@ class Enrollment extends Model
         return $prefix . str_pad($next, 2, '0', STR_PAD_LEFT);
     }
 
+    // T356: the student's LATEST (non-deleted) enrollment is Passed Out (enroll_status 5); used by the Students list card / filter / export
+    public function scopeLatestPassedOut($query)
+    {
+        return $query->where('enrollments.enroll_status', 5)
+            ->whereRaw('enrollments.id = (select max(e2.id) from enrollments e2 where e2.student_id = enrollments.student_id and e2.deleted_at is null)');
+    }
+
     // --- Relationships ---
 
     /**
