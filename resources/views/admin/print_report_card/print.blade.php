@@ -61,6 +61,30 @@
         })();
     </script>
 
+    {{-- T346: Modern / Formal card fit by the REAL height. The server class (PrintDesignService::cardFit) is only a starting guess; here every card starts at the
+         full-size layout (no rcf class) and gets the next level (rcf1 .. rcf4, cumulative, same CSS as before) only while it is taller than one page.
+         So a card with few subjects stays full size even with all sections ON, and a long one still fits ONE page --}}
+    <script>
+        (function() {
+            var LEVELS = ['rcf1', 'rcf2', 'rcf3', 'rcf4'];
+
+            function fitCards() {
+                document.querySelectorAll('.ep-page.flow').forEach(function(page) {
+                    LEVELS.forEach(function(c) { page.classList.remove(c); });
+                    var limit = parseFloat(getComputedStyle(page).minHeight); // one page height in px
+                    if (!limit) { return; }
+                    for (var i = 0; i < LEVELS.length; i++) {
+                        if (page.getBoundingClientRect().height <= limit + 0.5) { break; }
+                        page.classList.add(LEVELS[i]);
+                    }
+                });
+            }
+            fitCards();
+            window.addEventListener('load', fitCards);
+            if (document.fonts && document.fonts.ready) { document.fonts.ready.then(fitCards); }
+        })();
+    </script>
+
     @if(!$isPreview)
     <script>
         window.onload = function() {

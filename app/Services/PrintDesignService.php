@@ -89,10 +89,15 @@ class PrintDesignService
 
     // Many subjects: CSS class that tightens rows so a sheet of the new designs still fits one page ('' = normal)
     // $extras = summary boxes / grade scale are on (they take ~20mm), so denser rows start with fewer subjects
-    public static function fitLevel(int $subjectCount, string $orientation, bool $extras = false): string
+    // $card = Report Card (T346): portrait lv1 / lv2 are off, cardFit() compacts by the real load (subjects + sections ON) instead;
+    // measured: with lv1 / lv2 on top, 12 subjects looked worse than 13 (the lv jump) and fonts shrank before spacing
+    public static function fitLevel(int $subjectCount, string $orientation, bool $extras = false, bool $card = false): string
     {
         // old: $limits = $orientation === 'landscape' ? [5, 8] : [10, 15];
         $limits = $orientation === 'landscape' ? ($extras ? [2, 4] : [5, 8]) : ($extras ? [7, 12] : [10, 15]);
+        if ($card && $orientation !== 'landscape') {
+            $limits = [PHP_INT_MAX, PHP_INT_MAX];
+        }
 
         // 'ex' marks a sheet with the extra sections, for a few landscape-only compactions in base.blade.php
         // 'lv3' = landscape + extras + more than 12 subjects: smallest text, no photo
@@ -101,15 +106,49 @@ class PrintDesignService
         return trim(($subjectCount > $limits[1] ? 'lv2' : ($subjectCount > $limits[0] ? 'lv1' : '')) . ($extras ? ' ex' : '') . $lv3);
     }
 
+    // NOTE (T346, 27-11): for Modern / Formal the final level is set in the browser by print_report_card/print.blade.php (starts at full size, adds rcf1..rcf4 only while the card is taller
+    // than one page); the class returned here is only the starting guess. Classic still uses this value as is.
     // Report Card only (T346 R2): extra compaction on top of fitLevel(). A report card is much taller than a marksheet (attendance, skills, remarks, summary...),
     // so the level follows the "load" = subjects + one unit for every optional section that is ON. Classes are cumulative:
     // '' (none) | 'rcf1' | 'rcf1 rcf2' | 'rcf1 rcf2 rcf3' | 'rcf1 rcf2 rcf3 rcf4'. CSS: print_report_card/designs/_card_body (Modern / Formal) and classic
-    public static function cardFit(int $subjectCount, $template): string
+    // $sheet (optional) = the sheet array of one student: with it only the sections that really print are counted (a card with no promotion / no grade scale /
+    // 1 skill row is much shorter than the worst case). Without it every ON section is counted as if it had sample content.
+    public static function cardFit(int $subjectCount, $template, $sheet = null): string
     {
         $sections = collect(['show_summary_boxes', 'show_grade_scale', 'show_attendance_summary', 'show_co_curricular', 'show_behavioral', 'show_class_teacher_remark', 'show_principal_remark', 'show_promotion_status'])
             ->filter(fn ($f) => !empty($template->{$f}))->count();
         $load = $subjectCount + $sections;
-        $level = $load >= 23 ? 4 : ($load >= 19 ? 3 : ($load >= 16 ? 2 : ($load >= 12 ? 1 : 0)));
+        // old: $level = $load >= 23 ? 4 : ($load >= 19 ? 3 : ($load >= 16 ? 2 : ($load >= 12 ? 1 : 0)));
+        // old (T346 first relax): $level = $load >= 25 ? 4 : ($load >= 19 ? 3 : ($load >= 18 ? 2 : ($load >= 12 ? 1 : 0)));
+        if (($template->design ?? 'classic') === 'classic') {
+            // Classic keeps the old thresholds (its CSS has no spacing-first steps)
+            $level = $load >= 23 ? 4 : ($load >= 19 ? 3 : ($load >= 16 ? 2 : ($load >= 12 ? 1 : 0)));
+        } else {
+            // Modern / Formal (measured by headless print, portrait): "need" in mm = subject rows (7.3mm each at full size) + the height of every section that prints.
+            // Space left on one A4 page at full size = about 92mm (Formal has a slightly taller frame), so a card with up to ~8 subjects and a normal set of sections keeps the full-size layout (rcf0).
+            // Steps: need > 92 = rcf1 (row padding only), > 140 = rcf2, > 150 = rcf3, > 195 = rcf4
+            $on = fn ($f) => !empty($template->{$f});
+            $grades = $sheet ? count($sheet['grades'] ?? []) : 1;
+            $hasAtt = $sheet ? !empty($sheet['attendance']) : true;
+            $hasPromotion = $sheet ? !empty($sheet['promotion']) : true;
+            $skills = $sheet ? collect($sheet['skillMarks'] ?? []) : collect();
+            $co = $sheet ? $skills->filter(fn ($s) => optional(optional($s->area)->category)->type === 'co_curricular')->count() : 2;
+            $be = $sheet ? $skills->filter(fn ($s) => optional(optional($s->area)->category)->type === 'behavioral')->count() : 2;
+            $rows = max($on('show_co_curricular') ? $co : 0, $on('show_behavioral') ? $be : 0); // the two skill tables sit side by side
+            $need = $subjectCount * 7.3
+                + ($on('show_summary_boxes') ? 6 : 0)
+                + ($on('show_grade_scale') && $grades ? 15 : 0)
+                + ($on('show_attendance_summary') && $hasAtt ? 12 : 0)
+                + ($rows ? 4.3 + 5 * $rows : 0)
+                + ($on('show_class_teacher_remark') ? 9.5 : 0)
+                + ($on('show_principal_remark') ? 9.5 : 0)
+                + ($on('show_promotion_status') && $hasPromotion ? 8 : 0);
+            $level = $need > 195 ? 4 : ($need > 150 ? 3 : ($need > 140 ? 2 : ($need > 92 ? 1 : 0)));
+            // landscape: the marks table (left column) decides, measured: 12+ subjects need at least rcf2, 17+ need rcf4 (Formal overflowed by 0.1mm / 4.8mm otherwise)
+            if (($template->orientation ?? 'portrait') === 'landscape') {
+                $level = max($level, $subjectCount >= 17 ? 4 : ($subjectCount >= 12 ? 2 : 0));
+            }
+        }
 
         return trim(implode(' ', array_slice(['rcf1', 'rcf2', 'rcf3', 'rcf4'], 0, $level)));
     }

@@ -99,7 +99,8 @@
         $bgs        = \App\Services\PrintDesignService::background($template); // T346 background / watermark
     @endphp
     {{-- old: <div class="sheet"> (rcf1..rcf4 = fit levels by subjects + sections ON, PrintDesignService::cardFit) --}}
-    <div class="sheet {{ \App\Services\PrintDesignService::cardFit($sheet['subjectMarks']->count(), $template) }}">
+    {{-- old: cardFit($sheet['subjectMarks']->count(), $template) (no $sheet) --}}
+    <div class="sheet {{ \App\Services\PrintDesignService::cardFit($sheet['subjectMarks']->count(), $template, $sheet) }}">
 
         {{-- old: @if($template->background_image) (always a whole-page picture at 15%); now whole page with the saved opacity, or a watermark behind the marks table --}}
         @if($template->background_image && $bgs['position'] === 'full')

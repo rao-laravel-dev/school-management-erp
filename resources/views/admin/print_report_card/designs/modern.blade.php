@@ -30,7 +30,8 @@
 @endphp
 {{-- old style: @if($bg && !str_starts_with($bg, 'data:')) background-image (now only whole page + 100%; the others use an <img> layer / watermark) --}}
 {{-- flow: the card is at least one A4 page and grows with its content (nothing is clipped); the footer sits at the bottom of a short card --}}
-<div class="ep-page modern flow {{ $orientation }} {{ \App\Services\PrintDesignService::fitLevel($subjects->count(), $orientation, true) }} {{ \App\Services\PrintDesignService::cardFit($subjects->count(), $template) }} {{ $bgs['layer'] ? 'has-bg-layer' : '' }}"
+{{-- old: cardFit($subjects->count(), $template) (no $sheet); print.blade.php now re-fits every card by its real height --}}
+<div class="ep-page modern flow {{ $orientation }} {{ \App\Services\PrintDesignService::fitLevel($subjects->count(), $orientation, true, true) }} {{ \App\Services\PrintDesignService::cardFit($subjects->count(), $template, $sheet) }} {{ $bgs['layer'] ? 'has-bg-layer' : '' }}"
     style="--p: {{ $branding['primary'] }}; --on: {{ $branding['on_primary'] }}; --a: {{ $branding['accent'] }};@if($bgs['legacy']) background-image: url('{{ $bg }}');@endif">
     @if($bgs['layer'])
     <img class="ep-bg-full" src="{{ $bgs['url'] }}" data-preview-img="background_image" style="opacity: {{ $bgs['alpha'] }};" alt="">

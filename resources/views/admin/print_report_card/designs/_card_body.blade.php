@@ -39,11 +39,14 @@
     .ep-page.rcf1.portrait .ep-stamp { max-height: 16mm; max-width: 16mm; }
     .ep-page.rcf1.portrait .rc-cols, .ep-page.rcf1.portrait .rc-col, .ep-page.rcf1.portrait .rc-row, .ep-page.rcf1.portrait .ep-lower { gap: 2mm; }
     .ep-page.rcf1.portrait .mo-main, .ep-page.rcf1.portrait .fo-main { gap: 2.5mm; }
+    /* T346: rows get tighter padding first (text stays 10.5pt) */
+    .ep-page.rcf1.portrait table.ep-table th, .ep-page.rcf1.portrait table.ep-table td { padding: .7mm 2mm; }
 
-    .ep-page.rcf2.portrait .ep-field { font-size: 9.5pt; }
+    /* old: .ep-page.rcf2.portrait .ep-field { font-size: 9.5pt; } (field text now shrinks only from rcf3) */
     .ep-page.rcf2.portrait .ep-info-grid { gap: .6mm 6mm; }
     .ep-page.rcf2.portrait .ep-body-text { font-size: 9.5pt; line-height: 1.3; }
-    .ep-page.rcf2.portrait table.ep-table th, .ep-page.rcf2.portrait table.ep-table td { padding: .5mm 1.5mm; font-size: 9pt; }
+    /* old: padding .5mm 1.5mm; font-size: 9pt (now padding only, text stays 10.5pt) */
+    .ep-page.rcf2.portrait table.ep-table th, .ep-page.rcf2.portrait table.ep-table td { padding: .5mm 1.5mm; }
     .ep-page.rcf2.portrait .rc-box { padding: .8mm 2mm; }
     .ep-page.rcf2.portrait .rc-remark .rc-line { min-height: 4mm; }
     .ep-page.rcf2.portrait .mo-main, .ep-page.rcf2.portrait .fo-main { gap: 2mm; }
