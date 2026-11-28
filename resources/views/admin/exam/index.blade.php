@@ -115,15 +115,25 @@
             $('#' + prefix + 'ExamForm').find('.invalid-feedback').remove();
         }
 
+        // old: toastr.error(value[0]) for every error. All fields turn red, only the FIRST message gets a toastr.
         function showErrors(prefix, errors) {
+            let firstShown = false;
             $.each(errors, function(key, value) {
                 let $field = $(`[name="${key}"], #${prefix}_${key}`);
                 $field.addClass('is-invalid');
                 $field.siblings('.invalid-feedback').remove();
                 $field.after(`<div class="invalid-feedback d-block">${value[0]}</div>`);
-                toastr.error(value[0]);
+                if (!firstShown) {
+                    toastr.error(value[0]);
+                    firstShown = true;
+                }
             });
         }
+
+        // Typing / selecting in a field removes its red state
+        $('#addExamForm, #editExamForm, #gradeForm').on('input change', 'input, select, textarea', function() {
+            $(this).removeClass('is-invalid').siblings('.invalid-feedback').remove();
+        });
 
         // ===== Add Modal: reset on close =====
         $('#addExamModal').on('hidden.bs.modal', function() {
@@ -327,11 +337,15 @@
                         let errors = xhr.responseJSON.errors || {
                             general: [xhr.responseJSON.message]
                         };
+                        let firstShown = false; // all fields red, only the FIRST message gets a toastr (old: toastr per error)
                         $.each(errors, function(key, value) {
                             let $field = $(`#${key}`);
                             $field.addClass('is-invalid');
                             $field.after(`<div class="invalid-feedback d-block">${value[0]}</div>`);
-                            toastr.error(value[0]);
+                            if (!firstShown) {
+                                toastr.error(value[0]);
+                                firstShown = true;
+                            }
                         });
                     } else {
                         toastr.error('Something went wrong!');

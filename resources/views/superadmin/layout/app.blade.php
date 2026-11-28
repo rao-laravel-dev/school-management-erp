@@ -101,6 +101,7 @@
 
 <script src="{{asset('backend/assets/js/app.js')}}?v={{ filemtime(public_path('backend/assets/js/app.js')) }}"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js"></script>
+<script src="{{ asset('backend/assets/js/toastr-persist.js') }}"></script>
 
  <script>
         // AJAX ke liye CSRF token set kar rahe hain
@@ -114,7 +115,9 @@
             closeButton: true,
             progressBar: true,
             positionClass: "toast-top-right",
-            timeOut: "3000"
+            // old: timeOut: "3000"
+            timeOut: "5000",
+            extendedTimeOut: "2000"
         };
 
         @if(Session::has('message'))

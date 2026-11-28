@@ -99,12 +99,16 @@
                 error: function(xhr) {
                     if (xhr.status === 422) {
                         let errors = xhr.responseJSON.errors;
+                        let firstShown = false; // all fields red, only the FIRST message gets a toastr (old: toastr per error)
                         $.each(errors, function(key, value) {
                             let $field = $(`[name="${key}"], #add_${key}`);
                             $field.addClass('is-invalid');
                             $field.siblings('.invalid-feedback').remove();
                             $field.after(`<div class="invalid-feedback d-block">${value[0]}</div>`);
-                            toastr.error(value[0]);
+                            if (!firstShown) {
+                                toastr.error(value[0]);
+                                firstShown = true;
+                            }
                         });
                     } else {
                         toastr.error('Something went wrong!');
@@ -147,12 +151,16 @@
                 error: function(xhr) {
                     if (xhr.status === 422) {
                         let errors = xhr.responseJSON.errors;
+                        let firstShown = false; // all fields red, only the FIRST message gets a toastr (old: toastr per error)
                         $.each(errors, function(key, value) {
                             let $field = $(`[name="${key}"], #edit_${key}`);
                             $field.addClass('is-invalid');
                             $field.siblings('.invalid-feedback').remove();
                             $field.after(`<div class="invalid-feedback d-block">${value[0]}</div>`);
-                            toastr.error(value[0]);
+                            if (!firstShown) {
+                                toastr.error(value[0]);
+                                firstShown = true;
+                            }
                         });
                     } else {
                         toastr.error('Something went wrong!');

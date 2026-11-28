@@ -188,13 +188,17 @@
                     },
                     error: function(xhr) {
                         if (xhr.status == 422) {
+                            let firstShown = false; // all fields red, only the FIRST message gets a toastr (old: toastr per error)
                             $.each(xhr.responseJSON.errors, function(key, value) {
                                 let input = $('#' + key);
                                 if (input.length) {
                                     input.addClass('is-invalid');
                                     input.after('<div class="invalid-feedback">' + value[0] + '</div>');
                                 }
-                                toastr.error(value[0]);
+                                if (!firstShown) {
+                                    toastr.error(value[0]);
+                                    firstShown = true;
+                                }
                             });
                         }
                     }

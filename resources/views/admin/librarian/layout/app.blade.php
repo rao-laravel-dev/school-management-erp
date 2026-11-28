@@ -135,6 +135,7 @@
 
 <!-- Toastr -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js"></script>
+<script src="{{ asset('backend/assets/js/toastr-persist.js') }}"></script>
 
 <!-- Validation -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery-validate/1.19.5/jquery.validate.min.js"></script>
@@ -154,6 +155,8 @@ $(document).ready(function() {
 
 <!-- ✅ Toastr Flash Message -->
 <script>
+toastr.options.timeOut = 5000;
+toastr.options.extendedTimeOut = 2000;
 @if(Session::has('message'))
 	var type = "{{ Session::get('alert-type','info') }}";
 

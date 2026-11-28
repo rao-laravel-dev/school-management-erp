@@ -153,15 +153,26 @@
             $('#' + prefix + 'ScheduleForm').find('.invalid-feedback').remove();
         }
 
+        // old: every error got its own toastr (6 toastrs for an empty form) and [name=key] also matched the other modal
+        // All invalid fields turn red (is-invalid), but only ONE toastr with the FIRST error message.
         function showErrors(prefix, errors) {
+            let firstShown = false;
             $.each(errors, function(key, value) {
-                let $field = $(`[name="${key}"], #${prefix}_${key}`);
+                let $field = $('#' + prefix + 'ScheduleForm').find(`[name="${key}"]`);
                 $field.addClass('is-invalid');
                 $field.siblings('.invalid-feedback').remove();
                 $field.after(`<div class="invalid-feedback d-block">${value[0]}</div>`);
-                toastr.error(value[0]);
+                if (!firstShown) {
+                    toastr.error(value[0]);
+                    firstShown = true;
+                }
             });
         }
+
+        // Typing / selecting in a field removes its red state
+        $('#addScheduleForm, #editScheduleForm').on('input change', 'input, select', function() {
+            $(this).removeClass('is-invalid').siblings('.invalid-feedback').remove();
+        });
 
         // ===== Load subjects into a select (excludes already-scheduled ones) =====
         function loadSubjects(prefix, excludeId = null) {
@@ -194,8 +205,9 @@
                     .replace(':subjectId', subjectId);
 
                 $.get(url, function(res) {
-                    $('#' + prefix + '_max_marks').val(res.max_marks);
-                    $('#' + prefix + '_passing_marks').val(res.passing_marks);
+                    // default marks are filled by code (no input event): also clear their red state
+                    $('#' + prefix + '_max_marks').val(res.max_marks).removeClass('is-invalid').siblings('.invalid-feedback').remove();
+                    $('#' + prefix + '_passing_marks').val(res.passing_marks).removeClass('is-invalid').siblings('.invalid-feedback').remove();
                 });
             });
         }
