@@ -117,6 +117,13 @@ abstract class PerRowImport implements ToCollection, WithHeadingRow, WithMultipl
                     unset($r[$from]);
                 }
             }
+            // Placeholders typed in empty cells ("-", "N/A" ...) count as empty, so they do not fail format rules
+            // (e.g. CNIC / email); a required column then gets the normal "is required" message.
+            foreach ($r as $k => $v) {
+                if (is_string($v) && in_array(strtolower(trim($v)), ['-', '--', 'n/a', 'na', 'nil', 'none'], true)) {
+                    $r[$k] = '';
+                }
+            }
             return $r;
         });
 

@@ -5,6 +5,7 @@ namespace App\Exports;
 use App\Imports\StudentsImport;
 use App\Models\Group;
 use App\Models\SchoolClass;
+use App\Models\Section;
 use App\Models\StudentCategory;
 use App\Models\StudentHouse;
 use Maatwebsite\Excel\Concerns\WithMultipleSheets;
@@ -16,9 +17,33 @@ class StudentsTemplateExport implements WithMultipleSheets
 {
     public function sheets(): array
     {
+        // T362: hidden "Lists" sheet (third sheet, never imported) feeds the dropdowns of the Students sheet
+        $lists = new ImportListsSheet($this->dropdownLists(), 'Lists');
+        $dropdowns = [];
+        foreach (array_keys($this->dropdownLists()) as $key) {
+            $dropdowns[$key] = $lists->range($key);
+        }
+
+        // old: return [new ImportTemplateSheet(COLUMNS, example, TEXT_COLUMNS, 'Students'), new ImportInstructionsSheet(rows, 'Instructions')];
         return [
-            new ImportTemplateSheet(StudentsImport::COLUMNS, $this->example(), StudentsImport::TEXT_COLUMNS, 'Students'),
+            new ImportTemplateSheet(StudentsImport::COLUMNS, $this->example(), StudentsImport::TEXT_COLUMNS, 'Students', $dropdowns),
             new ImportInstructionsSheet($this->instructionRows(), 'Instructions'),
+            $lists,
+        ];
+    }
+
+    /** T362: key (= column key) => live values. Section = every active section name (not filtered by class). */
+    protected function dropdownLists(): array
+    {
+        return [
+            'gender'      => ['male', 'female'],
+            'class'       => SchoolClass::where('status', 1)->orderBy('numeric_name')->pluck('name')->all(),
+            'section'     => Section::where('status', 1)->orderBy('name')->pluck('name')->unique()->values()->all(),
+            'group'       => Group::where('status', 1)->orderBy('name')->pluck('name')->all(),
+            'category'    => StudentCategory::where('status', 1)->orderBy('name')->pluck('name')->all(),
+            'house'       => StudentHouse::where('status', 1)->orderBy('name')->pluck('name')->all(),
+            'blood_group' => ['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'],
+            'is_guardian' => ['father', 'mother', 'other'],
         ];
     }
 
@@ -44,6 +69,7 @@ class StudentsTemplateExport implements WithMultipleSheets
             ['## How to fill the "Students" sheet'],
             ['Delete the example row (row 2) and type one student per row, starting from row 2. Do not rename or reorder the headings.'],
             ['Columns marked * (red) are required.'],
+            ['Where there is no value, leave the cell empty or write - (also N/A, NA, nil, none are treated as empty).'],
             [''],
             ['## Columns'],
             ['Column', 'Required', 'Allowed values / format'],
