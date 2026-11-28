@@ -627,13 +627,16 @@
             let link = $(this).attr("href");
 
             Swal.fire({
-                title: 'Are you sure?',
-                text: "Student records and user system accounts will be permanently wiped out!",
+                // title: 'Are you sure?',
+                // text: "Student records and user system accounts will be permanently wiped out!",
+                title: 'Move to Trash?',
+                text: "This student will be moved to the Trash Bin. You can restore it from the Trash Bin later.",
                 icon: 'warning',
                 showCancelButton: true,
                 confirmButtonColor: '#3085d6',
                 cancelButtonColor: '#d33',
-                confirmButtonText: 'Yes, Delete it!'
+                // confirmButtonText: 'Yes, Delete it!'
+                confirmButtonText: 'Yes, move to trash!'
             }).then((result) => {
                 if (result.isConfirmed) {
                     window.location.href = link;
