@@ -156,8 +156,10 @@ class PrintDesignService
     // Grade name for a percentage from the exam's marks_grades (same range rule as ResultController); '-' when no grade matches
     public static function gradeFor($percentage, $grades): string
     {
-        foreach ($grades as $g) {
-            if ($percentage >= $g->min_percentage && $percentage <= $g->max_percentage) {
+        // old: foreach ($grades as $g) { if ($percentage >= $g->min_percentage && $percentage <= $g->max_percentage) return $g->grade_name; }
+        // (69.71 fell between C 60-69 and B 70-79 = '-'). Ranges are continuous: highest grade whose min_percentage <= percentage.
+        foreach (collect($grades)->sortByDesc('min_percentage') as $g) {
+            if ($percentage >= $g->min_percentage) {
                 return $g->grade_name;
             }
         }

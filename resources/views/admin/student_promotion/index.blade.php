@@ -320,9 +320,12 @@
             $.each(rows, function(i, r) {
                 let result = '-';
                 if (r.result_status) {
-                    const badge = r.result_status === 'Pass' ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger';
+                    // old: badge by result_status only; now the label (Promoted (1 Subject) = warning, behaves like Pass)
+                    const label = r.result_label || r.result_status;
+                    const badge = r.result_status !== 'Pass' ? 'bg-danger-subtle text-danger'
+                        : (label === 'Pass' ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning');
                     result = studentPromotionEsc(r.percentage) + '% ' + studentPromotionEsc(r.grade || '') +
-                        ' <span class="badge ' + badge + '">' + studentPromotionEsc(r.result_status) + '</span>';
+                        ' <span class="badge ' + badge + '">' + studentPromotionEsc(label) + '</span>';
                 }
                 let status = '<span class="text-muted">Ready</span>';
                 if (r.note) {

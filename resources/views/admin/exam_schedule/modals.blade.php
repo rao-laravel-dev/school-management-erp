@@ -39,6 +39,17 @@
                             <input type="number" class="form-control form-control-sm" id="add_passing_marks" name="passing_marks">
                         </div>
                     </div>
+                    {{-- Max / Passing Marks above = Theory. Practical is optional (leave empty = no practical) --}}
+                    <div class="row">
+                        <div class="col-6 mb-3">
+                            <label for="add_practical_max_marks" class="form-label">Practical Max <small class="text-muted">(optional)</small></label>
+                            <input type="number" min="1" class="form-control form-control-sm" id="add_practical_max_marks" name="practical_max_marks">
+                        </div>
+                        <div class="col-6 mb-3">
+                            <label for="add_practical_passing_marks" class="form-label">Practical Passing</label>
+                            <input type="number" min="0" class="form-control form-control-sm" id="add_practical_passing_marks" name="practical_passing_marks">
+                        </div>
+                    </div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-danger btn-sm" data-bs-dismiss="modal">Cancel</button>
@@ -89,6 +100,17 @@
                         <div class="col-6 mb-3">
                             <label for="edit_passing_marks" class="form-label">Passing Marks</label>
                             <input type="number" class="form-control form-control-sm" id="edit_passing_marks" name="passing_marks">
+                        </div>
+                    </div>
+                    {{-- Max / Passing Marks above = Theory. Practical is optional (leave empty = no practical) --}}
+                    <div class="row">
+                        <div class="col-6 mb-3">
+                            <label for="edit_practical_max_marks" class="form-label">Practical Max <small class="text-muted">(optional)</small></label>
+                            <input type="number" min="1" class="form-control form-control-sm" id="edit_practical_max_marks" name="practical_max_marks">
+                        </div>
+                        <div class="col-6 mb-3">
+                            <label for="edit_practical_passing_marks" class="form-label">Practical Passing</label>
+                            <input type="number" min="0" class="form-control form-control-sm" id="edit_practical_passing_marks" name="practical_passing_marks">
                         </div>
                     </div>
                 </div>

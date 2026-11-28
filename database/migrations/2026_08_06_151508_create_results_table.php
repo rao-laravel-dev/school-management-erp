@@ -23,6 +23,8 @@ return new class extends Migration
             $table->foreignId('grade_id')->nullable()->constrained('marks_grades')->nullOnDelete();
             $table->unsignedInteger('position')->nullable();
             $table->enum('status', ['Pass', 'Fail'])->default('Fail');
+            // number of failed subjects (0 = Pass, 1 = Promoted (1 Subject), 2+ = Fail)
+            $table->unsignedTinyInteger('failed_subjects')->default(0);
             $table->timestamps();
 
             // hot query path: filter page load (Exam+Class+Section combo)

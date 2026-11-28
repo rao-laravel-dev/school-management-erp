@@ -15,6 +15,7 @@ class MarkSheet extends Model
         'subject_id',
         'enrollment_id',
         'marks_obtained',
+        'practical_marks',
         'remark',
     ];
 

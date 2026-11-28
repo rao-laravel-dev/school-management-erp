@@ -61,7 +61,8 @@
     <div class="card-header d-flex justify-content-between align-items-center">
         <h5 class="mb-0 fw-semi-bold text-primary">MarkSheet Entry</h5>
         @if($schedule)
-        <span class="badge bg-info-subtle text-info">Max Marks: {{ $schedule->max_marks }} | Passing: {{ $schedule->passing_marks }}</span>
+        {{-- old: <span ...>Max Marks: {{ $schedule->max_marks }} | Passing: {{ $schedule->passing_marks }}</span> --}}
+        <span class="badge bg-info-subtle text-info">Theory Max: {{ $schedule->max_marks }} | Passing: {{ $schedule->passing_marks }}@if($schedule->hasPractical()) | Practical Max: {{ $schedule->practical_max_marks }} | Passing: {{ $schedule->practical_passing_marks }}@endif</span>
         @endif
     </div>
     <div class="card-body">
@@ -104,7 +105,11 @@
                             <th>#</th>
                             <th>Roll No</th>
                             <th>Student Name</th>
-                            <th>Marks Obtained (out of {{ $schedule->max_marks }})</th>
+                            {{-- old: <th>Marks Obtained (out of ...)</th> --}}
+                            <th>{{ $schedule->hasPractical() ? 'Theory' : 'Marks Obtained' }} (out of {{ $schedule->max_marks }})</th>
+                            @if($schedule->hasPractical())
+                            <th>Practical (out of {{ $schedule->practical_max_marks }})</th>
+                            @endif
                             <th>Remark</th>
                         </tr>
                     </thead>
@@ -121,6 +126,15 @@
                                     value="{{ $student['marks_obtained'] }}"
                                     {{ $isLocked ? 'disabled' : '' }}>
                             </td>
+                            @if($schedule->hasPractical())
+                            <td>
+                                <input type="number" step="0.01" min="0" max="{{ $schedule->practical_max_marks }}"
+                                    class="form-control form-control-sm marks-input"
+                                    name="practical[{{ $student['enrollment_id'] }}]"
+                                    value="{{ $student['practical_marks'] }}"
+                                    {{ $isLocked ? 'disabled' : '' }}>
+                            </td>
+                            @endif
                             <td>
                                 <input type="text" maxlength="255"
                                     class="form-control form-control-sm"
@@ -132,7 +146,7 @@
                         </tr>
                         @empty
                         <tr>
-                            <td colspan="5">
+                            <td colspan="{{ $schedule->hasPractical() ? 6 : 5 }}">
                                 <div class="alert alert-warning d-flex align-items-center justify-content-center text-center mb-0" role="alert">
                                     <i class='bx bx-error me-2'></i>
                                     <span>No active students found in this Class/Section.</span>

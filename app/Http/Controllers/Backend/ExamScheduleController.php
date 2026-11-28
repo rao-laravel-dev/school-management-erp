@@ -92,6 +92,8 @@ class ExamScheduleController extends Controller
             'time_to' => 'required|after:time_from',
             'max_marks' => 'required|integer|min:1',
             'passing_marks' => 'required|integer|min:0|lte:max_marks',
+            'practical_max_marks' => 'nullable|integer|min:1',
+            'practical_passing_marks' => 'nullable|required_with:practical_max_marks|integer|min:0|lte:practical_max_marks',
         ], [
             'exam_id.required' => 'Exam is required.',
             'class_id.required' => 'Class is required.',
@@ -104,8 +106,11 @@ class ExamScheduleController extends Controller
             'max_marks.required' => 'Max marks is required.',
             'passing_marks.required' => 'Passing marks is required.',
             'passing_marks.lte' => 'Passing marks cannot exceed max marks.',
+            'practical_passing_marks.required_with' => 'Practical passing marks is required when practical max marks is given.',
+            'practical_passing_marks.lte' => 'Practical passing marks cannot exceed practical max marks.',
         ]);
 
+        // old: ExamSchedule::create($request->only([... 'max_marks', 'passing_marks']));
         ExamSchedule::create($request->only([
             'exam_id',
             'class_id',
@@ -115,6 +120,8 @@ class ExamScheduleController extends Controller
             'time_to',
             'max_marks',
             'passing_marks',
+            'practical_max_marks',
+            'practical_passing_marks',
         ]));
 
         return response()->json([
@@ -143,6 +150,8 @@ class ExamScheduleController extends Controller
             'time_to' => 'required|after:time_from',
             'max_marks' => 'required|integer|min:1',
             'passing_marks' => 'required|integer|min:0|lte:max_marks',
+            'practical_max_marks' => 'nullable|integer|min:1',
+            'practical_passing_marks' => 'nullable|required_with:practical_max_marks|integer|min:0|lte:practical_max_marks',
         ], [
             'exam_id.required' => 'Exam is required.',
             'class_id.required' => 'Class is required.',
@@ -155,9 +164,13 @@ class ExamScheduleController extends Controller
             'max_marks.required' => 'Max marks is required.',
             'passing_marks.required' => 'Passing marks is required.',
             'passing_marks.lte' => 'Passing marks cannot exceed max marks.',
+            'practical_passing_marks.required_with' => 'Practical passing marks is required when practical max marks is given.',
+            'practical_passing_marks.lte' => 'Practical passing marks cannot exceed practical max marks.',
         ]);
 
-        $schedule->update($request->only([
+        // old: $schedule->update($request->only([... 'max_marks', 'passing_marks']));
+        // Practical fields empty (removed) = NULL: only() skips a missing key, so set both explicitly
+        $schedule->update(array_merge($request->only([
             'exam_id',
             'class_id',
             'subject_id',
@@ -166,6 +179,9 @@ class ExamScheduleController extends Controller
             'time_to',
             'max_marks',
             'passing_marks',
+        ]), [
+            'practical_max_marks' => $request->filled('practical_max_marks') ? $request->practical_max_marks : null,
+            'practical_passing_marks' => $request->filled('practical_max_marks') ? $request->practical_passing_marks : null,
         ]));
 
         return response()->json([

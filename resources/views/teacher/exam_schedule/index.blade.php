@@ -22,8 +22,9 @@
                         <th>Subject</th>
                         <th>Date</th>
                         <th>Time</th>
-                        <th>Max Marks</th>
-                        <th>Passing Marks</th>
+                        {{-- old: <th>Max Marks</th><th>Passing Marks</th> --}}
+                        <th>Theory (Max / Pass)</th>
+                        <th>Practical (Max / Pass)</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -40,8 +41,9 @@
                             -
                             {{ \Carbon\Carbon::parse($schedule->time_to)->format('g:i A') }}
                         </td>
-                        <td>{{ $schedule->max_marks }}</td>
-                        <td>{{ $schedule->passing_marks }}</td>
+                        {{-- old: <td>{{ $schedule->max_marks }}</td><td>{{ $schedule->passing_marks }}</td> --}}
+                        <td>{{ $schedule->max_marks }} / {{ $schedule->passing_marks }}</td>
+                        <td>{{ $schedule->hasPractical() ? $schedule->practical_max_marks . ' / ' . $schedule->practical_passing_marks : '-' }}</td>
                     </tr>
                     @endforeach
                 </tbody>

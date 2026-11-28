@@ -60,8 +60,9 @@
                         <th>Date</th>
                         <th>Time From</th>
                         <th>Time To</th>
-                        <th>Max Marks</th>
-                        <th>Passing Marks</th>
+                        {{-- old: <th>Max Marks</th><th>Passing Marks</th> --}}
+                        <th>Theory (Max / Pass)</th>
+                        <th>Practical (Max / Pass)</th>
                         @can('manage-exam-schedules')
                         <th>Action</th>
                         @endcan
@@ -75,8 +76,9 @@
                         <td><span class="badge bg-info-subtle text-info">{{ \Carbon\Carbon::parse($schedule->date)->format('d-M-Y') }}</span></td>
                         <td><span class="badge bg-primary-subtle text-primary">{{ \Carbon\Carbon::parse($schedule->time_from)->format('h:i A') }}</span></td>
                         <td><span class="badge bg-danger-subtle text-danger">{{ \Carbon\Carbon::parse($schedule->time_to)->format('h:i A') }}</span></td>
-                        <td>{{ $schedule->max_marks }}</td>
-                        <td>{{ $schedule->passing_marks }}</td>
+                        {{-- old: <td>{{ $schedule->max_marks }}</td><td>{{ $schedule->passing_marks }}</td> --}}
+                        <td>{{ $schedule->max_marks }} / {{ $schedule->passing_marks }}</td>
+                        <td>{{ $schedule->hasPractical() ? $schedule->practical_max_marks . ' / ' . $schedule->practical_passing_marks : '-' }}</td>
                         @can('manage-exam-schedules')
                         <td>
                             <button class="btn btn-sm btn-outline-primary edit-btn px-3"
@@ -87,7 +89,9 @@
                                 data-time_from="{{ \Carbon\Carbon::parse($schedule->time_from)->format('H:i') }}"
                                 data-time_to="{{ \Carbon\Carbon::parse($schedule->time_to)->format('H:i') }}"
                                 data-max_marks="{{ $schedule->max_marks }}"
-                                data-passing_marks="{{ $schedule->passing_marks }}">
+                                data-passing_marks="{{ $schedule->passing_marks }}"
+                                data-practical_max_marks="{{ $schedule->practical_max_marks }}"
+                                data-practical_passing_marks="{{ $schedule->practical_passing_marks }}">
                                 <i class='bx bx-edit'></i>
                             </button>
                             <button class="btn btn-sm btn-outline-danger delete-btn px-3" data-id="{{ $schedule->id }}">
@@ -242,6 +246,8 @@
             $('#edit_time_to').val($(this).data('time_to'));
             $('#edit_max_marks').val($(this).data('max_marks'));
             $('#edit_passing_marks').val($(this).data('passing_marks'));
+            $('#edit_practical_max_marks').val($(this).data('practical_max_marks'));
+            $('#edit_practical_passing_marks').val($(this).data('practical_passing_marks'));
 
             let currentSubjectId = $(this).data('subject_id');
             let currentSubjectName = $(this).data('subject_name');
@@ -284,7 +290,9 @@
                 time_from: $('#edit_time_from').val(),
                 time_to: $('#edit_time_to').val(),
                 max_marks: $('#edit_max_marks').val(),
-                passing_marks: $('#edit_passing_marks').val()
+                passing_marks: $('#edit_passing_marks').val(),
+                practical_max_marks: $('#edit_practical_max_marks').val(),
+                practical_passing_marks: $('#edit_practical_passing_marks').val()
             };
 
             $.ajax({

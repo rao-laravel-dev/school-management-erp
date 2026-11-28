@@ -93,7 +93,10 @@
                             <span class="badge bg-primary-subtle text-primary">{{ $result->grade->grade_name ?? '-' }}</span>
                         </td>
                         <td>
-                            @if($result->status == 'Pass')
+                            {{-- old: @if($result->status == 'Pass') <span ...>Pass</span> @else ... --}}
+                            @if($result->status_label == 'Promoted (1 Subject)')
+                            <span class="badge bg-warning-subtle text-warning">{{ $result->status_label }}</span>
+                            @elseif($result->status == 'Pass')
                             <span class="badge bg-success-subtle text-success">Pass</span>
                             @else
                             <span class="badge bg-danger-subtle text-danger">Fail</span>

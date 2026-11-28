@@ -25,6 +25,9 @@ return new class extends Migration
             // but stored here per-exam so it can be overridden
             $table->integer('max_marks');
             $table->integer('passing_marks');
+            // max_marks / passing_marks = THEORY part; practical part is optional (NULL = no practical)
+            $table->integer('practical_max_marks')->nullable();
+            $table->integer('practical_passing_marks')->nullable();
             $table->timestamps();
  
             // most common lookup: "give me this exam's full schedule for a class"

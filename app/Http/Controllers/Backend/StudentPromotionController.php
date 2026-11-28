@@ -160,6 +160,7 @@ class StudentPromotionController extends Controller
                 'percentage'     => $result ? $result->percentage : null,
                 'grade'          => $result && $result->grade ? $result->grade->grade_name : null,
                 'result_status'  => $result ? $result->status : null,
+                'result_label'   => $result ? $result->status_label : null, // Pass / Promoted (1 Subject) / Fail
                 'default_action' => $defaultAction,
                 'selectable'     => $note === null,
                 'note'           => $note,

@@ -17,7 +17,18 @@ class Result extends Model
         'grade_id',
         'position',
         'status',
+        'failed_subjects',
     ];
+
+    // Pass + 1 failed subject = "Promoted (1 Subject)" (behaves like Pass everywhere)
+    public function getStatusLabelAttribute(): string
+    {
+        if ($this->status === 'Fail') {
+            return 'Fail';
+        }
+
+        return (int) $this->failed_subjects === 1 ? 'Promoted (1 Subject)' : 'Pass';
+    }
 
     public function exam()
     {

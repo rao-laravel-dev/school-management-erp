@@ -98,6 +98,7 @@ class MarkSheetController extends Controller
                         'roll_no' => $enrollment->roll_no,
                         'name' => trim(($enrollment->student->first_name ?? '') . ' ' . ($enrollment->student->last_name ?? '')),
                         'marks_obtained' => $existingMarks->get($enrollment->id)->marks_obtained ?? null,
+                        'practical_marks' => $existingMarks->get($enrollment->id)->practical_marks ?? null,
                         'remark' => $existingMarks->get($enrollment->id)->remark ?? null,
                     ];
                 });
@@ -150,6 +151,8 @@ class MarkSheetController extends Controller
             'subject_id' => 'required|exists:subjects,id',
             'marks' => 'required|array',
             'marks.*' => 'nullable|numeric|min:0',
+            'practical' => 'nullable|array',
+            'practical.*' => 'nullable|numeric|min:0',
             'remarks' => 'nullable|array',
             'remarks.*' => 'nullable|string|max:255',
         ]);
@@ -190,6 +193,7 @@ class MarkSheetController extends Controller
             ->first();
 
         $maxMarks = $schedule->max_marks ?? null;
+        $practicalMax = ($schedule && $schedule->hasPractical()) ? (float) $schedule->practical_max_marks : null; // null = no practical for this subject
 
         // ===== Enrollment ids must belong to this exam's session + class + section =====
         $examYearId = $exam->academic_year_id;
@@ -220,6 +224,19 @@ class MarkSheetController extends Controller
                 ], 422);
             }
 
+            // Practical saved only when this schedule has practical; blank = NULL
+            $practicalMarks = null;
+            if ($practicalMax !== null) {
+                $rawPractical = $request->input('practical.' . $enrollmentId);
+                $practicalMarks = ($rawPractical === null || $rawPractical === '') ? null : $rawPractical;
+                if ($practicalMarks !== null && (float) $practicalMarks > $practicalMax) {
+                    return response()->json([
+                        'status' => 'error',
+                        'message' => "Practical marks cannot exceed Practical Max ({$practicalMax}).",
+                    ], 422);
+                }
+            }
+
             MarkSheet::updateOrCreate(
                 [
                     'exam_id' => $request->exam_id,
@@ -230,6 +247,7 @@ class MarkSheetController extends Controller
                     'class_id' => $request->class_id,
                     'section_id' => $request->section_id,
                     'marks_obtained' => $marksObtained,
+                    'practical_marks' => $practicalMarks,
                     'remark' => $request->remarks[$enrollmentId] ?? null,
                 ]
             );

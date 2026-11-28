@@ -18,7 +18,8 @@ return new class extends Migration
             $table->foreignId('section_id')->constrained('sections')->cascadeOnDelete();
             $table->foreignId('subject_id')->constrained('subjects')->cascadeOnDelete();
             $table->foreignId('enrollment_id')->constrained('enrollments')->cascadeOnDelete();
-            $table->decimal('marks_obtained', 6, 2)->nullable();
+            $table->decimal('marks_obtained', 6, 2)->nullable(); // THEORY marks
+            $table->decimal('practical_marks', 6, 2)->nullable(); // practical marks (NULL = no practical)
             $table->string('remark')->nullable(); // <-- Yeh add kiya hai
             $table->timestamps();
 

@@ -154,28 +154,54 @@ class ResultController extends Controller
         $studentResults = [];
 
         $maxBySubject = $schedules->pluck('max_marks', 'subject_id'); // subject_id => schedule max marks
+        $scheduleBySubject = $schedules->keyBy('subject_id'); // subject_id => schedule (theory + practical evaluate())
 
         foreach ($enrollments as $enrollment) {
             $marksForStudent = $allMarks->get($enrollment->id, collect());
-            $obtainedMarks = $marksForStudent->sum('marks_obtained');
+            // old: $obtainedMarks = $marksForStudent->sum('marks_obtained');
 
-            // Total = max marks of the subjects that have a marks row for THIS student (blank mark = 0, subject still counts);
-            // no rows at all = full schedule total (old behaviour)
+            // Per mark row: theory + practical via the shared ExamSchedule::evaluate()
+            $obtainedMarks = 0;
+            $rowsMaxMarks = 0;
+            $failedSubjects = 0;
+            foreach ($marksForStudent as $m) {
+                $schedule = $scheduleBySubject->get($m->subject_id);
+                if (!$schedule) {
+                    continue;
+                }
+                $eval = $schedule->evaluate($m);
+                $obtainedMarks += $eval['obtained'];
+                $rowsMaxMarks += $eval['max'];
+                if ($eval['failed']) {
+                    $failedSubjects++;
+                }
+            }
+
+            // Total = max marks (theory + practical) of the subjects that have a marks row for THIS student
+            // (blank mark = 0, subject still counts); no rows at all = full schedule total (old behaviour)
+            // old: $studentMaxMarks = $marksForStudent->isNotEmpty() ? $marksForStudent->sum(fn ($m) => (float) ($maxBySubject[$m->subject_id] ?? 0)) : $totalMaxMarks;
             $studentMaxMarks = $marksForStudent->isNotEmpty()
-                ? $marksForStudent->sum(fn ($m) => (float) ($maxBySubject[$m->subject_id] ?? 0))
-                : $totalMaxMarks;
+                ? $rowsMaxMarks
+                : $schedules->sum(fn ($s) => (float) $s->max_marks + (float) $s->practical_max_marks);
 
             // old: $percentage = $totalMaxMarks > 0 ? round(($obtainedMarks / $totalMaxMarks) * 100, 2) : 0;
             $percentage = $studentMaxMarks > 0 ? round(($obtainedMarks / $studentMaxMarks) * 100, 2) : 0;
 
             // Grade lookup
+            // old: $grades->first(fn ($g) => $percentage >= $g->min_percentage && $percentage <= $g->max_percentage)
+            // (69.71 fell between C 60-69 and B 70-79 = no grade). Ranges are continuous: a percentage belongs to the
+            // highest grade whose min_percentage <= percentage ($grades is sorted by min_percentage desc).
             $grade = $grades->first(function ($g) use ($percentage) {
-                return $percentage >= $g->min_percentage && $percentage <= $g->max_percentage;
+                return $percentage >= $g->min_percentage;
             });
 
-            $status = $percentage > $failThreshold ? 'Pass' : 'Fail';
+            // old: $status = $percentage > $failThreshold ? 'Pass' : 'Fail';
+            // New rule: only failed subjects count. 0 = Pass, 1 = Promoted (1 Subject, saved as Pass), 2+ = Fail.
+            // No mark rows at all = Fail (same as the old behaviour, 0 rows would otherwise mean 0 failures).
+            $status = ($marksForStudent->isEmpty() || $failedSubjects >= 2) ? 'Fail' : 'Pass';
 
             $studentResults[] = [
+                'failed_subjects' => $marksForStudent->isEmpty() ? $schedules->count() : $failedSubjects,
                 'enrollment_id' => $enrollment->id,
                 'total_marks' => $studentMaxMarks, // old: $totalMaxMarks
                 'obtained_marks' => $obtainedMarks,
@@ -216,6 +242,7 @@ class ResultController extends Controller
                     'grade_id' => $result['grade_id'],
                     'position' => $result['position'],
                     'status' => $result['status'],
+                    'failed_subjects' => min(255, $result['failed_subjects']),
                 ]
             );
         }
