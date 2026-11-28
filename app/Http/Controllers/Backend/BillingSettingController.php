@@ -7,11 +7,14 @@ use App\Http\Requests\BillingSettingRequest;
 use App\Models\AcademicYear;
 use App\Models\BankAccount;
 use App\Models\BillingSetting;
+use App\Models\FeeVoucher;
 use App\Models\StudentCategory;
 use App\Services\BillingService;
+use App\Services\FeeVoucherService;
 use App\Services\SalarySlipService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class BillingSettingController extends Controller
 {
@@ -77,7 +80,8 @@ class BillingSettingController extends Controller
         ));
     }
 
-    public function update(BillingSettingRequest $request)
+    // public function update(BillingSettingRequest $request)
+    public function update(BillingSettingRequest $request, FeeVoucherService $vouchers)
     {
         $data = $request->validated();
 
@@ -107,7 +111,18 @@ class BillingSettingController extends Controller
         foreach ($secrets as $field => $value) {
             $billingSetting->replaceCredential($field, $value);
         }
-        $billingSetting->save();
+        // T349: late fee amount / from-month badla to unpaid vouchers ka stored late fee + after-due total naye setting se refresh hota hai
+        $lateChanged = $billingSetting->isDirty(['late_fee_amount', 'fees_from_month']);
+
+        // $billingSetting->save();
+        DB::transaction(function () use ($billingSetting, $lateChanged, $vouchers) {
+            $billingSetting->save();
+
+            // lateFeeSetting() sirf current academic year ki setting use karta hai
+            if ($lateChanged && AcademicYear::where('id', $billingSetting->academic_year_id)->where('is_current', 1)->exists()) {
+                $vouchers->refreshUnpaid(FeeVoucher::where('status', 'unpaid')->distinct()->pluck('student_id')->all());
+            }
+        });
 
         return redirect()->route('billing_settings.index', ['academic_year_id' => $billingSetting->academic_year_id])
             ->with('success', 'Billing settings saved successfully.');
