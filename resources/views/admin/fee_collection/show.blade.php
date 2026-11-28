@@ -268,6 +268,9 @@
                 <thead class="table-light">
                     <tr>
                         <th>Voucher No</th>
+                        @if($onebillEnabled)
+                        <th>1Bill No</th>
+                        @endif
                         <th>Month</th>
                         <th>Issue Date</th>
                         <th>Due Date</th>
@@ -284,6 +287,9 @@
                     @endphp
                     <tr>
                         <td>{{ $voucher->voucher_no }}</td>
+                        @if($onebillEnabled)
+                        <td class="text-nowrap">{{ $voucher->consumer_no ?: '-' }}</td>
+                        @endif
                         <td>{{ \Carbon\Carbon::parse($voucher->period . '-01')->format('M Y') }}</td>
                         <td>{{ $voucher->issue_date->format('d-m-Y') }}</td>
                         <td>{{ $voucher->due_date->format('d-m-Y') }}</td>
@@ -310,7 +316,7 @@
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="8" class="text-center">No vouchers generated yet.</td>
+                        <td colspan="{{ $onebillEnabled ? 9 : 8 }}" class="text-center">No vouchers generated yet.</td>
                     </tr>
                     @endforelse
                 </tbody>

@@ -176,9 +176,11 @@
                         </div>
                         <div class="col-12 col-md-6 mb-3">
                             <label class="form-label" for="onebill_biller_code">Biller Code</label>
-                            <input type="text" name="onebill_biller_code" id="onebill_biller_code" maxlength="100"
+                            {{-- old: maxlength="100" (any text) --}}
+                            <input type="text" name="onebill_biller_code" id="onebill_biller_code" maxlength="6" inputmode="numeric"
                                 class="form-control form-control-sm @error('onebill_biller_code') is-invalid @enderror"
                                 value="{{ old('onebill_biller_code', $billingSetting->onebill_biller_code) }}">
+                            <small class="text-muted">4 to 6 digits. Voucher 1Bill No = biller code + voucher no (14 digits).</small>
                             @error('onebill_biller_code')
                             <div class="invalid-feedback">{{ $message }}</div>
                             @enderror

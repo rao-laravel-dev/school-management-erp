@@ -113,10 +113,17 @@ class BillingSettingController extends Controller
         }
         // T349: late fee amount / from-month badla to unpaid vouchers ka stored late fee + after-due total naye setting se refresh hota hai
         $lateChanged = $billingSetting->isDirty(['late_fee_amount', 'fees_from_month']);
+        // 1Bill switched on or biller code changed: unpaid vouchers get the new 1Bill number
+        $onebillChanged = $billingSetting->isDirty(['onebill_enabled', 'onebill_biller_code']);
 
         // $billingSetting->save();
-        DB::transaction(function () use ($billingSetting, $lateChanged, $vouchers) {
+        DB::transaction(function () use ($billingSetting, $lateChanged, $onebillChanged, $vouchers) {
             $billingSetting->save();
+
+            // onebillSetting() also uses the current academic year's setting only
+            if ($onebillChanged && AcademicYear::where('id', $billingSetting->academic_year_id)->where('is_current', 1)->exists()) {
+                $vouchers->refreshOneBillNumbers();
+            }
 
             // lateFeeSetting() sirf current academic year ki setting use karta hai
             if ($lateChanged && AcademicYear::where('id', $billingSetting->academic_year_id)->where('is_current', 1)->exists()) {

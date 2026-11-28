@@ -108,6 +108,7 @@ class PermissionSeeder extends Seeder
             'access-fee-collections',
             'access-student-ledger',        // student_ledger.* (admin + accountant + receptionist, read-only fee statement)
             'access-fee-defaulters',        // fee_defaulters.* (admin + accountant + receptionist, overdue fees report)
+            'access-fee-vouchers',          // fee_vouchers.* vouchers list + print these (admin + accountant + receptionist)
             'manage-fee-collections',
             'manage-fee-due-dates',         // fees.collect.extend_due_date (admin + accountant + receptionist)
             'manage-fee-vouchers',          // fees.voucher.* generate / print / cancel (admin + accountant + receptionist)

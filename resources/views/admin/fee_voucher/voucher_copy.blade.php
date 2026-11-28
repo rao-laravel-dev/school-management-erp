@@ -131,15 +131,17 @@ $monthBox = str_replace(' ', '-', $item['monthLabel']);
         Account No: {{ $bank->account_number }}
         @if($bank->branch_name)<br>Branch: {{ $bank->branch_name }}@endif
     </div>
-    @else
+    {{-- old: @else (always "Pay at school office only" when no bank account) --}}
+    @elseif(!$item['onebill'])
     <div class="box"><strong>Pay at school office only.</strong></div>
     @endif
 
     @if($item['onebill'])
     <div class="box">
-        <strong>1Bill:</strong> {{ $item['onebill']->onebill_bank ?: '-' }}<br>
+        {{-- old: <strong>1Bill:</strong> bank, Biller Code, Consumer No --}}
+        <strong>Pay via 1Bill:</strong> {{ $item['onebill']->onebill_bank ?: '-' }}<br>
         Biller Code: {{ $item['onebill']->onebill_biller_code ?: '-' }}<br>
-        Consumer No: {{ $v->consumer_no ?: '-' }}
+        1Bill No: <strong>{{ $v->consumer_no ?: '-' }}</strong>
     </div>
     @endif
 

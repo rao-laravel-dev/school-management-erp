@@ -34,7 +34,8 @@ class BillingSettingRequest extends FormRequest
             'scholarship_category_id' => 'nullable|exists:student_categories,id',
             'onebill_enabled'         => 'nullable|boolean',
             'onebill_bank'            => 'nullable|required_if:onebill_enabled,1|string|max:100',
-            'onebill_biller_code'     => 'nullable|required_if:onebill_enabled,1|string|max:100',
+            // 'onebill_biller_code'     => 'nullable|required_if:onebill_enabled,1|string|max:100',
+            'onebill_biller_code'     => ['nullable', 'required_if:onebill_enabled,1', 'regex:/^\d{4,6}$/'], // digits only: the 1Bill number = biller code + voucher no (14 digits)
             'onebill_username'        => 'nullable|string|max:255',
             'onebill_password'        => 'nullable|string|max:255',
             'onebill_api_key'         => 'nullable|string|max:255',
@@ -84,6 +85,7 @@ class BillingSettingRequest extends FormRequest
             'late_fee_amount.min'          => 'The Late Fee cannot be negative.',
             'onebill_bank.required_if'         => 'The 1Bill Bank field is required when 1Bill is enabled.',
             'onebill_biller_code.required_if'  => 'The 1Bill Biller Code field is required when 1Bill is enabled.',
+            'onebill_biller_code.regex'        => 'The 1Bill Biller Code must be 4 to 6 digits (numbers only).',
         ];
     }
 }

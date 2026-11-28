@@ -417,13 +417,13 @@
 @endif
 
 {{-- Fees Collection (har item wahi permission jo uska route maangta hai; Fee Reports route = manage-fee-collections) --}}
-@php $checks = [['fee_types', 'access-fee-types'], ['fee_structure', 'access-fee-structures'], ['fee_collect', 'access-fee-collections'], ['student_ledger', 'access-student-ledger'], ['fee_defaulters', 'access-fee-defaulters'], ['fee_assign', 'access-fee-assignments'], ['fee_report', 'manage-fee-collections'], ['bank_accounts', 'access-bank-accounts'], ['discount_policies', 'access-discount-policies'], ['billing_settings', 'access-billing-settings'], ['expense_categories', 'access-expense-categories'], ['expenses', 'access-expenses']]; @endphp
+@php $checks = [['fee_types', 'access-fee-types'], ['fee_structure', 'access-fee-structures'], ['fee_collect', 'access-fee-collections'], ['student_ledger', 'access-student-ledger'], ['fee_defaulters', 'access-fee-defaulters'], ['fee_vouchers', 'access-fee-vouchers'], ['fee_assign', 'access-fee-assignments'], ['fee_report', 'manage-fee-collections'], ['bank_accounts', 'access-bank-accounts'], ['discount_policies', 'access-discount-policies'], ['billing_settings', 'access-billing-settings'], ['expense_categories', 'access-expense-categories'], ['expenses', 'access-expenses']]; @endphp
 @if($any($checks))
-@php $open = request()->routeIs('fee_types.*', 'fee_structure.*', 'fee_assignments.*', 'fees.*', 'fee_defaulters.*', 'bank_accounts.*', 'discount_policies.*', 'fine_policies.*', 'billing_settings.*', 'expense_categories.*', 'expenses.*'); @endphp
+@php $open = request()->routeIs('fee_types.*', 'fee_structure.*', 'fee_assignments.*', 'fees.*', 'fee_defaulters.*', 'fee_vouchers.*', 'bank_accounts.*', 'discount_policies.*', 'fine_policies.*', 'billing_settings.*', 'expense_categories.*', 'expenses.*'); @endphp
 <li class="{{ $open ? 'mm-active' : '' }}">
     <a href="javascript:;" class="has-arrow">
         <div class="parent-icon"><i class="bx bx-money"></i></div>
-        <div class="menu-title">{{ $title('Fees Collection', ['fee_types', 'fee_structure', 'fee_collect', 'student_ledger', 'fee_defaulters', 'fee_report', 'bank_accounts', 'discount_policies', 'expense_categories', 'expenses']) }}</div>
+        <div class="menu-title">{{ $title('Fees Collection', ['fee_types', 'fee_structure', 'fee_collect', 'student_ledger', 'fee_defaulters', 'fee_vouchers', 'fee_report', 'bank_accounts', 'discount_policies', 'expense_categories', 'expenses']) }}</div>
     </a>
     <ul class="{{ $open ? 'mm-show' : '' }}">
         @if($show('fee_types', 'access-fee-types'))
@@ -440,6 +440,9 @@
         @endif
         @if($show('fee_defaulters', 'access-fee-defaulters'))
         <li class="{{ request()->routeIs('fee_defaulters.*') ? 'mm-active' : '' }}"><a href="{{ route('fee_defaulters.index') }}"><i class='bx bx-radio-circle'></i>Fee Defaulters</a></li>
+        @endif
+        @if($show('fee_vouchers', 'access-fee-vouchers'))
+        <li class="{{ request()->routeIs('fee_vouchers.*') ? 'mm-active' : '' }}"><a href="{{ route('fee_vouchers.index') }}"><i class='bx bx-radio-circle'></i>Fee Vouchers</a></li>
         @endif
         @if($show('fee_assign', 'access-fee-assignments'))
         <li class="{{ request()->routeIs('fee_assignments.*') ? 'mm-active' : '' }}"><a href="{{ route('fee_assignments.index') }}"><i class='bx bx-radio-circle'></i>Assign Fee</a></li>

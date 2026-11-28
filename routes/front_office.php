@@ -396,6 +396,22 @@ Route::middleware(['auth'])->group(function () {
         });
     });
     // ==========================================
+    // FEE VOUCHERS LIST (all vouchers + Print these)
+    // Single Print / Regenerate / Cancel / Generate reuse the fees.voucher.* routes above
+    // ==========================================
+    Route::prefix('fee-vouchers')->name('fee_vouchers.')->middleware(['can:access-fee-vouchers'])->group(function () {
+        Route::controller(FeeVoucherController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/data', 'data')->name('data');                                           // DataTables server-side source
+            Route::get('/sections/{classId}', 'getSections')->whereNumber('classId')->name('sections');
+            Route::middleware(['can:manage-fee-vouchers'])->group(function () {
+                Route::get('/print', 'printList')->name('print_list');
+                Route::post('/print-selected', 'printSelected')->name('print_selected');
+            });
+        });
+    });
+
+    // ==========================================
     // DISCOUNT POLICIES CRUD (Fee Settings)
     // ==========================================
     Route::prefix('discount-policies')->name('discount_policies.')->group(function () {

@@ -275,8 +275,8 @@
 
         {{-- Fees: sirf read-only Student Ledger (baqi fee permissions receptionist se hataayi hui hain) --}}
         {{-- T354: receptionist collects fees: Collect Fees, Student Ledger, Fee Collection Report (same permissions as the accountant sidebar) --}}
-        @canany(['access-fee-collections', 'access-student-ledger', 'access-fee-defaulters', 'manage-fee-collections'])
-        @php $open = request()->routeIs('fees.*', 'student_ledger.*', 'fee_defaulters.*'); @endphp
+        @canany(['access-fee-collections', 'access-student-ledger', 'access-fee-defaulters', 'access-fee-vouchers', 'manage-fee-collections'])
+        @php $open = request()->routeIs('fees.*', 'student_ledger.*', 'fee_defaulters.*', 'fee_vouchers.*'); @endphp
         <li class="{{ $open ? 'mm-active' : '' }}">
             <a href="javascript:;" class="has-arrow">
                 <div class="parent-icon"><i class="bx bx-money"></i></div>
@@ -291,6 +291,9 @@
                 @endcan
                 @can('access-fee-defaulters')
                 <li class="{{ request()->routeIs('fee_defaulters.*') ? 'mm-active' : '' }}"><a href="{{ route('fee_defaulters.index') }}"><i class='bx bx-radio-circle'></i>Fee Defaulters</a></li>
+                @endcan
+                @can('access-fee-vouchers')
+                <li class="{{ request()->routeIs('fee_vouchers.*') ? 'mm-active' : '' }}"><a href="{{ route('fee_vouchers.index') }}"><i class='bx bx-radio-circle'></i>Fee Vouchers</a></li>
                 @endcan
                 @can('manage-fee-collections')
                 <li class="{{ request()->routeIs('fees.collect.report') ? 'mm-active' : '' }}"><a href="{{ route('fees.collect.report') }}"><i class='bx bx-radio-circle'></i>Fee Collection Report</a></li>
@@ -329,7 +332,7 @@
 
         {{-- Admin ne jo modules grant kiye (jo is sidebar mein pehle se nahi), @can ke saath --}}
         @include('admin.body.partials.granted_modules', ['skip' => [
-            'sec_academics', 'sec_front_office', 'school_timing', 'student_ledger', 'fee_defaulters', 'fee_collect', 'fee_report',
+            'sec_academics', 'sec_front_office', 'school_timing', 'student_ledger', 'fee_defaulters', 'fee_vouchers', 'fee_collect', 'fee_report',
             'students_list', 'student_admit', 'student_category', 'student_house',
             'all_teachers', 'teacher_add', 'assign_list', 'assign_create',
             'att_scan', 'staff_att_mark', 'att_report', 'staff_att_report',

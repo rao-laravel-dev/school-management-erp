@@ -326,21 +326,28 @@ class FeeVoucherService
                 'bank_account_id'  => $this->billingRow()?->voucher_bank_account_id,
             ];
 
+            // 1Bill enabled: the voucher carries its 1Bill number (consumer_no); disabled = column untouched
+            $onebill = $this->onebillSetting();
+
             if ($voucher) {
                 // Regenerate / reactivate: same row, same voucher_no
-                $voucher->update($data + ['issue_date' => today(), 'status' => 'unpaid', 'paid_at' => null, 'regenerated_by' => auth()->id(), 'regenerated_at' => now()]);
+                $voucher->update($data + ['issue_date' => today(), 'status' => 'unpaid', 'paid_at' => null, 'regenerated_by' => auth()->id(), 'regenerated_at' => now()]
+                    + ($onebill ? ['consumer_no' => $this->onebillNumber($onebill, $voucher->voucher_no)] : []));
 
                 return $voucher;
             }
 
+            $voucherNo = (int) FeeVoucher::lockForUpdate()->max('voucher_no') + 1;
+
             return FeeVoucher::create($data + [
-                'voucher_no' => (int) FeeVoucher::lockForUpdate()->max('voucher_no') + 1,
+                // 'voucher_no' => (int) FeeVoucher::lockForUpdate()->max('voucher_no') + 1,
+                'voucher_no' => $voucherNo,
                 'student_id' => $student->id,
                 'period'     => $month,
                 'issue_date' => today(),
                 'status'     => 'unpaid',
                 'created_by' => auth()->id(),
-            ]);
+            ] + ($onebill ? ['consumer_no' => $this->onebillNumber($onebill, $voucherNo)] : []));
         });
     }
 
@@ -730,6 +737,42 @@ class FeeVoucherService
                     ->orWhereDoesntHave('studentFee', fn($s) => $s->where('student_id', $studentId));
             })
             ->exists();
+    }
+
+    // Current year's billing setting when 1Bill is enabled and a biller code is saved, else null (everything stays as before)
+    public function onebillSetting(): ?BillingSetting
+    {
+        $row = $this->billingRow();
+
+        return $row && $row->onebill_enabled && $row->onebill_biller_code ? $row : null;
+    }
+
+    // 1Bill number = biller code (4-6 digits) + voucher no, left zero-padded to 14 digits (digits only, fixed length)
+    public function onebillNumber(BillingSetting $setting, int $voucherNo): string
+    {
+        $biller = preg_replace('/\D/', '', (string) $setting->onebill_biller_code);
+
+        return $biller . str_pad((string) $voucherNo, 14 - strlen($biller), '0', STR_PAD_LEFT);
+    }
+
+    // 1Bill switched on or biller code changed: every unpaid voucher gets the new number (no recalculation; paid / cancelled are never touched)
+    public function refreshOneBillNumbers(): void
+    {
+        $setting = $this->onebillSetting();
+
+        if (!$setting) {
+            return;
+        }
+
+        FeeVoucher::where('status', 'unpaid')->select(['id', 'voucher_no', 'consumer_no'])->chunkById(500, function ($vouchers) use ($setting) {
+            foreach ($vouchers as $voucher) {
+                $number = $this->onebillNumber($setting, $voucher->voucher_no);
+
+                if ($voucher->consumer_no !== $number) {
+                    FeeVoucher::where('id', $voucher->id)->update(['consumer_no' => $number]);
+                }
+            }
+        });
     }
 
     // Billing setting row of the current academic year (null when missing)

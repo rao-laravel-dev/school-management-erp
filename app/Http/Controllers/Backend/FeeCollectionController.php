@@ -165,7 +165,11 @@ class FeeCollectionController extends Controller
             ? FeeVoucher::where('student_id', $student->id)->orderByDesc('period')->get()
             : collect();
 
-        return view('admin.fee_collection.show', compact('student', 'fees', 'bankAccounts', 'excludedFees', 'classTeacher', 'lateFees', 'arrears', 'vouchers'));
+        // 1Bill No column in the vouchers card only while 1Bill is enabled
+        $onebillEnabled = (bool) $feeService->onebillSetting();
+
+        // return view('admin.fee_collection.show', compact('student', 'fees', 'bankAccounts', 'excludedFees', 'classTeacher', 'lateFees', 'arrears', 'vouchers'));
+        return view('admin.fee_collection.show', compact('student', 'fees', 'bankAccounts', 'excludedFees', 'classTeacher', 'lateFees', 'arrears', 'vouchers', 'onebillEnabled'));
     }
 
     // Collect payment against one fee record
