@@ -112,7 +112,8 @@
         <h5 class="mb-0 text-primary">Fee Records</h5>
         @if($arrears['total'] > 0)
         <span class="badge bg-danger fs-6">
-            Arrears: Rs {{ number_format($arrears['total'], 2) }}@if($arrears['late_fee'] > 0) (incl. late fee Rs {{ number_format($arrears['late_fee'], 2) }})@endif
+            {{-- old: Arrears: Rs {{ number_format($arrears['total'], 2) }} --}}
+            Previous Dues: Rs {{ number_format($arrears['total'], 2) }}@if($arrears['late_fee'] > 0) (incl. late fee Rs {{ number_format($arrears['late_fee'], 2) }})@endif
         </span>
         @endif
         <div class="d-flex gap-2">

@@ -70,7 +70,8 @@ $monthBox = str_replace(' ', '-', $item['monthLabel']);
             </tr>
             @empty
             <tr>
-                <td colspan="2">No fee of this month (arrears only)</td>
+                {{-- old: <td colspan="2">No fee of this month (arrears only)</td> --}}
+                <td colspan="2">No fee of this month (previous dues only)</td>
             </tr>
             @endforelse
             @if($item['headDiscount'] > 0)
@@ -87,7 +88,8 @@ $monthBox = str_replace(' ', '-', $item['monthLabel']);
             @endif
             @if($v->arrears > 0)
             <tr>
-                <td>Arrears @if($item['arrearsLate'] > 0) (incl. late fee Rs {{ $money($item['arrearsLate']) }})@endif</td>
+                {{-- old: <td>Arrears (label only) --}}
+                <td>Previous Dues @if($item['arrearsLate'] > 0) (incl. late fee Rs {{ $money($item['arrearsLate']) }})@endif</td>
                 <td class="amt">{{ $money($v->arrears) }}</td>
             </tr>
             @endif
