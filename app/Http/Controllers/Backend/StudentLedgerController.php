@@ -221,20 +221,25 @@ class StudentLedgerController extends Controller
         }
 
         $service = app(FeeVoucherService::class);
-        $overdue = StudentFees::where('student_id', $student->id)
-            ->whereIn('status', ['unpaid', 'partial'])
-            ->whereDate('due_date', '<', today())
-            ->get()
-            ->filter(fn($f) => ($f->amount - $f->discount - $f->paid_amount) > 0);
+        // old (unused now, FeeVoucherService::overdue() is the shared rule):
+        // $overdue = StudentFees::where('student_id', $student->id)
+        //     ->whereIn('status', ['unpaid', 'partial'])
+        //     ->whereDate('due_date', '<', today())
+        //     ->get()
+        //     ->filter(fn($f) => ($f->amount - $f->discount - $f->paid_amount) > 0);
+
+        // Same rule as the Collect Fees Previous Dues badge (one shared method, incl. pending late fee)
+        $due = $service->overdue($student->id);
 
         return [
             'admission_date'  => $student->admission_date ? Carbon::parse($student->admission_date) : null,
             'status_label'    => $statusLabel,
             'status_date'     => $statusDate ? Carbon::parse($statusDate) : null,
             'status_approx'   => $approx,
-            'defaulter'       => $overdue->isNotEmpty(),
-            'overdue_months'  => $overdue->map(fn($f) => $service->monthOf($f))->unique()->count(),
-            'overdue_amount'  => round($overdue->sum(fn($f) => $f->amount - $f->discount - $f->paid_amount), 2),
+            // old: 'defaulter' => $overdue->isNotEmpty(), 'overdue_months' => distinct monthOf of $overdue, 'overdue_amount' => $overdue sum (no late fee)
+            'defaulter'       => $due['total'] > 0,
+            'overdue_months'  => $due['months'],
+            'overdue_amount'  => $due['total'],
         ];
     }
     // End Method

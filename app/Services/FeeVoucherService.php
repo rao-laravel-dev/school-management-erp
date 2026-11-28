@@ -107,6 +107,32 @@ class FeeVoucherService
     }
 
     /**
+     * Overdue dues of a student as of today (one rule for the Collect Fees "Previous Dues" badge and the Student Ledger Defaulter badge):
+     * unpaid / partial rows with due_date before today (pending amount) + their pending late fees.
+     * Returns balance, late_fee, total, months (distinct overdue months incl. late fee months).
+     */
+    public function overdue(int $studentId): array
+    {
+        $rows = StudentFees::where('student_id', $studentId)
+            ->whereIn('status', ['unpaid', 'partial'])
+            ->whereDate('due_date', '<', today())
+            ->get()
+            ->filter(fn($f) => ((float) $f->amount - (float) $f->discount - (float) $f->paid_amount) > 0);
+
+        $late = $this->pendingLateFees($studentId)->get($studentId, collect());
+
+        $balance = $rows->sum(fn($f) => (float) $f->amount - (float) $f->discount - (float) $f->paid_amount);
+        $lateFee = $late->sum('amount');
+
+        return [
+            'balance'  => round($balance, 2),
+            'late_fee' => round($lateFee, 2),
+            'total'    => round($balance + $lateFee, 2),
+            'months'   => $rows->map(fn($f) => $this->monthOf($f))->merge($late->keys())->unique()->count(),
+        ];
+    }
+
+    /**
      * Charge the pending late fee of the given months. Call inside the caller's DB::transaction().
      * Locks the student's fee rows so a double click cannot charge the same month twice.
      * Each late fee = one Transaction (category fee, fine = amount, note "Late fee") + one student_fee_fines row.

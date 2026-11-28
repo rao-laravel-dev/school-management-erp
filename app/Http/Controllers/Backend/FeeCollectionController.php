@@ -156,7 +156,9 @@ class FeeCollectionController extends Controller
         // Late fee (runtime) + arrears of earlier months
         $feeService = app(FeeVoucherService::class);
         $lateFees   = $feeService->pendingLateFees($student->id)->get($student->id, collect())->values();
-        $arrears    = $feeService->arrears($student->id, now()->format('Y-m'));
+        // old (only months before the current month, differed from the ledger Defaulter badge):
+        // $arrears    = $feeService->arrears($student->id, now()->format('Y-m'));
+        $arrears    = $feeService->overdue($student->id);   // same rule as the Student Ledger Defaulter badge
 
         // Vouchers card (only for users who can generate / print them)
         $vouchers = auth()->user()->can('manage-fee-vouchers')
