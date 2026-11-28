@@ -4,8 +4,11 @@ namespace App\Http\Controllers\Backend;
 
 use App\Http\Controllers\Controller;
 use App\Models\AcademicYear;
+use App\Models\Certificate;
 use App\Models\Enrollment;
 use App\Models\Student;
+use App\Models\StudentFees;
+use Carbon\Carbon;
 use App\Models\SiteSetting;
 use App\Services\FeeVoucherService;
 use App\Traits\Exportable;
@@ -39,9 +42,12 @@ class StudentLedgerController extends Controller
 
             $enrollment = $this->lastEnrollments([$student->id])->get($student->id);
             $statement  = app(FeeVoucherService::class)->statement($student->id, $yearId);
+            $header     = $this->ledgerHeader($student, $enrollment); // T358: admission date, status date, Defaulter / Clear
         }
 
-        return view('admin.student_ledger.index', compact('years', 'student', 'enrollment', 'statement', 'yearId'));
+        // old: compact('years', 'student', 'enrollment', 'statement', 'yearId')
+        $header = $header ?? null;
+        return view('admin.student_ledger.index', compact('years', 'student', 'enrollment', 'statement', 'yearId', 'header'));
     }
     // End Method
 
@@ -107,7 +113,10 @@ class StudentLedgerController extends Controller
 
         $siteSetting = SiteSetting::current();
 
-        return view('admin.student_ledger.print', compact('student', 'enrollment', 'statement', 'siteSetting'));
+        $header      = $this->ledgerHeader($student, $enrollment);
+
+        // old: compact('student', 'enrollment', 'statement', 'siteSetting')
+        return view('admin.student_ledger.print', compact('student', 'enrollment', 'statement', 'siteSetting', 'header'));
     }
     // End Method
 
@@ -117,9 +126,11 @@ class StudentLedgerController extends Controller
 
         $siteSetting = SiteSetting::current();
         $logoPath    = $this->resolveLogoPath();
+        $header      = $this->ledgerHeader($student, $enrollment);
 
         try {
-            return Pdf::loadView('admin.student_ledger.pdf', compact('student', 'enrollment', 'statement', 'siteSetting', 'logoPath'))
+            // old: compact('student', 'enrollment', 'statement', 'siteSetting', 'logoPath')
+            return Pdf::loadView('admin.student_ledger.pdf', compact('student', 'enrollment', 'statement', 'siteSetting', 'logoPath', 'header'))
                 ->setPaper('a4', 'portrait')
                 ->download('student_ledger_' . $student->admission_no . '_' . now()->format('Y-m-d') . '.pdf');
         } finally {
@@ -170,6 +181,60 @@ class StudentLedgerController extends Controller
             $student,
             $this->lastEnrollments([$student->id])->get($student->id),
             app(FeeVoucherService::class)->statement($student->id, $yearId),
+        ];
+    }
+    // End Method
+
+    // T358: ledger header extras (page, print, PDF share this).
+    // - admission_date: students.admission_date.
+    // - status date: School Left = issued School Leaving certificate fields.leaving_date (fallback issue_date); Passed Out = updated_at of the
+    //   Passed Out enrollment (no dedicated column); Inactive = students.updated_at (no dedicated column, approximate); Deleted = deleted_at.
+    // - defaulter: same rule as Collect Fees (report): fee rows unpaid / partial with due_date before today, pending = amount - discount - paid_amount.
+    //   Months = distinct fee month (FeeVoucherService::monthOf). Not filtered by the year select (it is the student's current standing).
+    private function ledgerHeader(Student $student, $enrollment): array
+    {
+        $statusLabel = null;
+        $statusDate  = null;
+        $approx      = false;
+
+        if ($student->trashed()) {
+            $statusLabel = 'Deleted on';
+            $statusDate  = $student->deleted_at;
+        } elseif ((int) $student->status === Student::STATUS_LEFT) {
+            $slc = Certificate::where('student_id', $student->id)
+                ->where('type', 'school_leaving')
+                ->where('status', Certificate::STATUS_ISSUED)
+                ->latest('id')
+                ->first();
+            $leaving     = $slc ? (($slc->fields['leaving_date'] ?? null) ?: $slc->issue_date) : null;
+            $statusLabel = 'School Left on';
+            $statusDate  = $leaving ?: $student->updated_at;
+            $approx      = !$leaving;
+        } elseif ($enrollment && (int) $enrollment->enroll_status === 5) {
+            $statusLabel = 'Passed Out on';
+            $statusDate  = $enrollment->updated_at;
+            $approx      = true;
+        } elseif ((int) $student->status === Student::STATUS_INACTIVE) {
+            $statusLabel = 'Inactive since';
+            $statusDate  = $student->updated_at;
+            $approx      = true;
+        }
+
+        $service = app(FeeVoucherService::class);
+        $overdue = StudentFees::where('student_id', $student->id)
+            ->whereIn('status', ['unpaid', 'partial'])
+            ->whereDate('due_date', '<', today())
+            ->get()
+            ->filter(fn($f) => ($f->amount - $f->discount - $f->paid_amount) > 0);
+
+        return [
+            'admission_date'  => $student->admission_date ? Carbon::parse($student->admission_date) : null,
+            'status_label'    => $statusLabel,
+            'status_date'     => $statusDate ? Carbon::parse($statusDate) : null,
+            'status_approx'   => $approx,
+            'defaulter'       => $overdue->isNotEmpty(),
+            'overdue_months'  => $overdue->map(fn($f) => $service->monthOf($f))->unique()->count(),
+            'overdue_amount'  => round($overdue->sum(fn($f) => $f->amount - $f->discount - $f->paid_amount), 2),
         ];
     }
     // End Method

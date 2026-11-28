@@ -75,6 +75,18 @@ $statusClass = [0 => 'bg-secondary', 1 => 'bg-success', 2 => 'bg-warning text-da
                         <td class="fw-bold ps-0 py-1">Father Name</td>
                         <td class="py-1 px-3">{{ $student->parent->father_name ?? '-' }}</td>
                     </tr>
+                    {{-- T358: Defaulter (unpaid fees past due date, same rule as Collect Fees) / Clear --}}
+                    <tr>
+                        <td class="fw-bold ps-0 py-1">Fee Status</td>
+                        <td class="py-1 px-3">
+                            @if($header['defaulter'])
+                            <span class="badge bg-danger">Defaulter</span>
+                            <small class="text-danger">{{ $header['overdue_months'] }} overdue month(s), Rs. {{ number_format($header['overdue_amount'], 2) }}</small>
+                            @else
+                            <span class="badge bg-success">Clear</span>
+                            @endif
+                        </td>
+                    </tr>
                 </table>
             </div>
             <div class="col-md-6">
@@ -91,6 +103,16 @@ $statusClass = [0 => 'bg-secondary', 1 => 'bg-success', 2 => 'bg-warning text-da
                         <td class="fw-bold ps-0 py-1">Contact No</td>
                         <td class="py-1 px-3">{{ $student->parent->father_phone ?? '-' }}</td>
                     </tr>
+                    <tr>
+                        <td class="fw-bold ps-0 py-1">Admission Date</td>
+                        <td class="py-1 px-3">{{ $header['admission_date'] ? $header['admission_date']->format('d-m-Y') : '-' }}</td>
+                    </tr>
+                    @if($header['status_label'])
+                    <tr>
+                        <td class="fw-bold ps-0 py-1">{{ $header['status_label'] }}</td>
+                        <td class="py-1 px-3">{{ $header['status_date'] ? $header['status_date']->format('d-m-Y') : '-' }}{{ $header['status_approx'] ? ' (approx.)' : '' }}</td>
+                    </tr>
+                    @endif
                 </table>
             </div>
         </div>

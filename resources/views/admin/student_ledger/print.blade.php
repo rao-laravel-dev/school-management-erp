@@ -68,6 +68,26 @@
                 <td><strong>Father Name:</strong> {{ $student->parent->father_name ?? '-' }}</td>
                 <td><strong>Last Class:</strong> {{ $className }}</td>
             </tr>
+            {{-- T358: admission date, status date, Defaulter / Clear --}}
+            <tr>
+                <td><strong>Admission Date:</strong> {{ $header['admission_date'] ? $header['admission_date']->format('d-m-Y') : '-' }}</td>
+                <td>
+                    @if($header['status_label'])
+                    <strong>{{ $header['status_label'] }}:</strong> {{ $header['status_date'] ? $header['status_date']->format('d-m-Y') : '-' }}{{ $header['status_approx'] ? ' (approx.)' : '' }}
+                    @endif
+                </td>
+            </tr>
+            <tr>
+                <td colspan="2">
+                    <strong>Fee Status:</strong>
+                    @if($header['defaulter'])
+                    <span style="background: #dc3545; color: #fff; padding: .3mm 2mm; border-radius: 1mm; font-weight: bold;">Defaulter</span>
+                    {{ $header['overdue_months'] }} overdue month(s), Rs. {{ number_format($header['overdue_amount'], 2) }}
+                    @else
+                    <span style="background: #198754; color: #fff; padding: .3mm 2mm; border-radius: 1mm; font-weight: bold;">Clear</span>
+                    @endif
+                </td>
+            </tr>
         </table>
 
         <table class="sl-table">
