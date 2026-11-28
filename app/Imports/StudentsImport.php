@@ -29,6 +29,49 @@ class StudentsImport implements ToCollection, WithHeadingRow
 
     protected const DEFAULT_PASSWORD = 'Welcome@123';
 
+    /**
+     * T358 R1: one definition of the student columns (export, template, later the import).
+     * key => [heading, required, note, excel column width]
+     * The import logic below still reads the old keys until R2.
+     */
+    public const COLUMNS = [
+        'first_name'        => ['First Name', true, 'Text', 16],
+        'last_name'         => ['Last Name', true, 'Text', 16],
+        'gender'            => ['Gender', true, 'male or female', 10],
+        'date_of_birth'     => ['Date of Birth', true, 'YYYY-MM-DD or DD-MM-YYYY', 14],
+        'admission_date'    => ['Admission Date', true, 'YYYY-MM-DD or DD-MM-YYYY', 15],
+        'class'             => ['Class', true, 'Class name exactly as on the Classes page', 14],
+        'section'           => ['Section', true, 'Section name; must be assigned to the class', 10],
+        'group'             => ['Group', false, 'Group name (optional)', 12],
+        'category'          => ['Category', false, 'Student category name (optional)', 16],
+        'house'             => ['House', false, 'House name (optional)', 12],
+        'religion'          => ['Religion', false, 'Text (optional)', 12],
+        'caste'             => ['Caste', false, 'Text (optional)', 12],
+        'blood_group'       => ['Blood Group', false, 'A+ A- B+ B- O+ O- AB+ AB- (optional)', 12],
+        'height'            => ['Height', false, 'Text, e.g. 120 cm (optional)', 10],
+        'weight'            => ['Weight', false, 'Text, e.g. 25 kg (optional)', 10],
+        'measurement_date'  => ['Measurement Date', false, 'YYYY-MM-DD or DD-MM-YYYY (optional)', 16],
+        'medical_history'   => ['Medical History', false, 'Text (optional)', 24],
+        'father_name'       => ['Father Name', true, 'Text', 20],
+        'father_phone'      => ['Father Phone', true, '03XXXXXXXXX', 15],
+        'father_cnic'       => ['Father CNIC', true, '12345-1234567-1 (parent login; same CNIC = siblings share one parent)', 18],
+        'mother_name'       => ['Mother Name', false, 'Text (optional)', 20],
+        'mother_phone'      => ['Mother Phone', false, '03XXXXXXXXX (optional)', 15],
+        'mother_cnic'       => ['Mother CNIC', false, '12345-1234567-1 (optional)', 18],
+        'is_guardian'       => ['Guardian', true, 'father, mother or other', 12],
+        'guardian_name'     => ['Guardian Name', false, 'Required when Guardian is other', 20],
+        'guardian_relation' => ['Guardian Relation', false, 'Required when Guardian is other (father/mother: filled automatically)', 16],
+        'guardian_phone'    => ['Guardian Phone', false, 'Required when Guardian is other', 15],
+        'guardian_email'    => ['Guardian Email', false, 'Optional; second parent login, must not be used by another user', 22],
+        'guardian_address'  => ['Guardian Address', false, 'Text (optional)', 25],
+    ];
+
+    /** Keys written as text so Excel keeps the leading 0 and does not reformat the value. */
+    public const TEXT_COLUMNS = [
+        'date_of_birth', 'admission_date', 'measurement_date',
+        'father_phone', 'father_cnic', 'mother_phone', 'mother_cnic', 'guardian_phone',
+    ];
+
     public function collection(Collection $rows)
     {
         // Drop fully blank rows (e.g. trailing empty rows in the sheet)
