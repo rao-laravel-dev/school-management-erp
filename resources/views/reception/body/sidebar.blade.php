@@ -274,18 +274,27 @@
         @endcanany
 
         {{-- Fees: sirf read-only Student Ledger (baqi fee permissions receptionist se hataayi hui hain) --}}
-        @can('access-student-ledger')
-        @php $open = request()->routeIs('student_ledger.*'); @endphp
+        {{-- T354: receptionist collects fees: Collect Fees, Student Ledger, Fee Collection Report (same permissions as the accountant sidebar) --}}
+        @canany(['access-fee-collections', 'access-student-ledger', 'manage-fee-collections'])
+        @php $open = request()->routeIs('fees.*', 'student_ledger.*'); @endphp
         <li class="{{ $open ? 'mm-active' : '' }}">
             <a href="javascript:;" class="has-arrow">
                 <div class="parent-icon"><i class="bx bx-money"></i></div>
                 <div class="menu-title">Fees</div>
             </a>
             <ul class="{{ $open ? 'mm-show' : '' }}">
+                @can('access-fee-collections')
+                <li class="{{ request()->routeIs('fees.collect.index', 'fees.collect.show', 'fees.collect.receipt') ? 'mm-active' : '' }}"><a href="{{ route('fees.collect.index') }}"><i class='bx bx-radio-circle'></i>Collect Fees</a></li>
+                @endcan
+                @can('access-student-ledger')
                 <li class="{{ request()->routeIs('student_ledger.*') ? 'mm-active' : '' }}"><a href="{{ route('student_ledger.index') }}"><i class='bx bx-radio-circle'></i>Student Ledger</a></li>
+                @endcan
+                @can('manage-fee-collections')
+                <li class="{{ request()->routeIs('fees.collect.report') ? 'mm-active' : '' }}"><a href="{{ route('fees.collect.report') }}"><i class='bx bx-radio-circle'></i>Fee Collection Report</a></li>
+                @endcan
             </ul>
         </li>
-        @endcan
+        @endcanany
 
         {{-- Reports: logged-in user ki apni reports + attendance reports (aage aur links yahan aayenge) --}}
         @canany(['access-my-attendance', 'access-leave-application', 'access-my-salary-slips', 'access-attendance', 'access-staff-attendance'])
@@ -317,7 +326,7 @@
 
         {{-- Admin ne jo modules grant kiye (jo is sidebar mein pehle se nahi), @can ke saath --}}
         @include('admin.body.partials.granted_modules', ['skip' => [
-            'sec_academics', 'sec_front_office', 'school_timing', 'student_ledger',
+            'sec_academics', 'sec_front_office', 'school_timing', 'student_ledger', 'fee_collect', 'fee_report',
             'students_list', 'student_admit', 'student_category', 'student_house',
             'all_teachers', 'teacher_add', 'assign_list', 'assign_create',
             'att_scan', 'staff_att_mark', 'att_report', 'staff_att_report',

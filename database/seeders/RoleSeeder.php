@@ -201,7 +201,7 @@ class RoleSeeder extends Seeder
             'access-certificates',              // front desk issues certificates
             'manage-certificates',
             'access-teacher',
-            'access-teacher',
+            // 'access-teacher',   // duplicate removed (T348)
             'access-teacher-assignment',
             // 'access-accountant',
             'access-students',
@@ -214,6 +214,11 @@ class RoleSeeder extends Seeder
             'access-front-office',
             'access-student-ledger',        // student_ledger.* (read-only fee statement; no collect/receipt links without their own permission)
             // Fee + finance permissions receptionist se hata di (08-10-2026)
+            // T354: receptionist collects fees (same as accountant: collect, receipt, voucher print, report, due date). No fee structure / types / billing / expenses.
+            'access-fee-collections',       // fees.collect.index / show / receipt
+            'manage-fee-collections',       // fees.collect.pay / bulk_pay / report
+            'manage-fee-due-dates',         // fees.collect.extend_due_date
+            'manage-fee-vouchers',          // fees.voucher.* generate / print / cancel
             'access-staff-attendance',
             'mark-staff-attendance',
             'access-my-salary-slips',       // web.php my.salary_slips.*
