@@ -45,7 +45,12 @@
     @endcan
     @can('access-student-academics')
     <x-dashboard-stat title="Latest Result" :value="$latestResult ? number_format($latestPercent, 2) . '% · ' . (optional($latestResult->grade)->grade_name ?: '-') : '-'" icon="bx bx-medal" color="primary" :percent="$latestPercent" :href="route('student.results.index')" href-label="Open My Results">
-        <p class="mb-0 font-13 text-secondary">{{ $latestResult ? $latestResult->exam->name : 'No published results' }}</p>
+        {{-- old: only the exam name (no result label). Now Pass / Promoted (1 Subject) / Fail badge --}}
+        <p class="mb-0 font-13 text-secondary">{{ $latestResult ? $latestResult->exam->name : 'No published results' }}
+            @if($latestResult)
+            <span class="badge {{ $latestResult->status === 'Fail' ? 'bg-danger' : ((int) $latestResult->failed_subjects === 1 ? 'bg-warning text-dark' : 'bg-success') }} rounded-pill ms-1">{{ $latestResult->status_label }}</span>
+            @endif
+        </p>
     </x-dashboard-stat>
     @endcan
 </div>
@@ -191,6 +196,8 @@
                         <div class="text-nowrap">
                             <span class="badge {{ $resBadge }} rounded-pill">{{ number_format($resPercent, 2) }}%</span>
                             <span class="badge bg-secondary rounded-pill">{{ optional($res->grade)->grade_name ?: '-' }}</span>
+                            {{-- old: no result label. Pass = success, Promoted (1 Subject) = warning, Fail = danger --}}
+                            <span class="badge {{ $res->status === 'Fail' ? 'bg-danger' : ((int) $res->failed_subjects === 1 ? 'bg-warning text-dark' : 'bg-success') }} rounded-pill">{{ $res->status_label }}</span>
                         </div>
                     </li>
                     @endforeach

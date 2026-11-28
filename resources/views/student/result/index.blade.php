@@ -59,8 +59,10 @@
 
                             // Status check for Pass/Fail string matching
                             $isPassed = strcasecmp(trim($result->status ?? ''), 'Pass') == 0;
-                            $statusBadge = $isPassed ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger';
-                            $statusText = $isPassed ? 'Pass' : 'Fail';
+                            // T355: Pass with exactly 1 failed subject = "Promoted (1 Subject)" (warning colour); old: only Pass / Fail
+                            $isPromoted = $isPassed && (int) $result->failed_subjects === 1;
+                            $statusBadge = $isPromoted ? 'bg-warning-subtle text-warning' : ($isPassed ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger');
+                            $statusText = $isPassed ? $result->status_label : 'Fail';
                         @endphp
                         <tr class="{{ $index === 0 ? 'table-light fw-semi-bold' : '' }}">
                             <td>

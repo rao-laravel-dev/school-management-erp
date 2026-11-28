@@ -176,6 +176,8 @@ class PrintReportCardController extends Controller
             ->keyBy('subject_id');
         $grades = MarksGrade::where('exam_id', $exam->id)->orderBy('min_percentage', 'desc')->get();
         $sizes = []; // class-section size for "position / students"
+        // T357 R2: any subject of this exam + class has a practical part = every card of the class prints the wide Theory / Practical table
+        $hasPractical = $examSchedules->contains(fn ($s) => $s->hasPractical());
 
         $sheets = collect();
  
@@ -207,9 +209,17 @@ class PrintReportCardController extends Controller
                     $mark->max_marks     = $schedule->max_marks ?? '-';
                     $mark->passing_marks = $schedule->passing_marks ?? '-';
                     $mark->total_marks   = $mark->max_marks; // name the Classic layout reads
+                    // T357 R2: theory + practical values of this subject (ev = ExamSchedule::evaluate), null when the subject is not scheduled
+                    $mark->practical_max_marks     = $schedule->practical_max_marks ?? null;
+                    $mark->practical_passing_marks = $schedule->practical_passing_marks ?? null;
+                    $mark->ev = $schedule ? $schedule->evaluate($mark) : null;
                     $pct = (is_numeric($mark->max_marks) && $mark->max_marks > 0 && is_numeric($mark->marks_obtained))
                         ? round($mark->marks_obtained / $mark->max_marks * 100, 2)
                         : null;
+                    // a subject with a practical part: grade from the combined (theory + practical) percentage
+                    if ($mark->ev && $mark->ev['has_practical'] && $mark->ev['max'] > 0) {
+                        $pct = round($mark->ev['obtained'] / $mark->ev['max'] * 100, 2);
+                    }
                     $mark->grade_label = $pct !== null ? PrintDesignService::gradeFor($pct, $grades) : '-';
                     return $mark;
                 });
@@ -250,6 +260,7 @@ class PrintReportCardController extends Controller
                 'subjectMarks' => $subjectMarks,
                 'grades'     => $grades,
                 'total_students' => $totalStudents,
+                'has_practical'  => $hasPractical,
                 'promotion'  => $template->show_promotion_status ? $this->promotionStatus($enrollment) : null,
                 'attendance' => [
                     'from'       => $sheetFrom,

@@ -66,6 +66,13 @@ class StudentResults
             ->get()
             ->keyBy('subject_id');
 
+        // T357 R2: theory + practical values per subject (ExamSchedule::evaluate) and one flag for the whole class
+        $hasPractical = $examSchedules->contains(fn ($s) => $s->hasPractical());
+        foreach ($subjectMarks as $mark) {
+            $schedule = $examSchedules->get($mark->subject_id);
+            $mark->ev = $schedule ? $schedule->evaluate($mark) : null;
+        }
+
         // Calculations
         $percentage = $result->percentage;
 
@@ -95,6 +102,7 @@ class StudentResults
             'result',
             'subjectMarks',
             'examSchedules',
+            'hasPractical',
             'enrollment',
             'percentageBadge',
             'gradeBadge',

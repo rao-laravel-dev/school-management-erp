@@ -387,6 +387,10 @@
 
     {{-- T346: watermark behind the marks table (Background Position = "Behind marks table") --}}
     @if($bgs['table'])<div class="ep-wm-box"><img class="ep-wm" src="{{ $bgs['url'] }}" data-preview-img="background_image" style="width: {{ $bgs['size'] }}%; opacity: {{ $bgs['alpha'] }};" alt="">@endif
+    {{-- T357 R2: a class with a practical part prints the wide Theory / Practical table (shared partial); other classes keep the table below exactly as before --}}
+    @if(!empty($sheet['has_practical']))
+    @include('partials.exam_print.practical_table', ['tableClass' => 'marks-table', 'leftClass' => '', 'details' => false, 'remark' => $template->show_remark])
+    @else
     <table class="marks-table">
         <thead>
             <tr>
@@ -432,6 +436,7 @@
             </tr>
         </tfoot>
     </table>
+    @endif
     @if($bgs['table'])</div>@endif
 
     <table class="summary-table">
@@ -446,7 +451,8 @@
             <td class="label-cell">Status</td>
             <td class="value-cell">{{ $result->status ?? '-' }}</td> --}}
             <td class="label-cell">Result</td>
-            <td class="value-cell">{{ $result->status ?? '-' }}</td>
+            {{-- old: $result->status (T355: "Promoted (1 Subject)" label) --}}
+            <td class="value-cell">{{ $result->status_label ?? $result->status ?? '-' }}</td>
             <td class="label-cell">Position</td>
             {{-- old: <td class="value-cell"> (a value like "1 / 6" wrapped onto 2 lines) --}}
             <td class="value-cell nowrap">{{ \App\Services\PrintDesignService::positionText($result, $sheet['total_students'] ?? null) }}</td>

@@ -171,7 +171,8 @@ class PrintDesignService
     // scheduled subject, e.g. 500 for a student with 2 subjects); no numeric rows = the stored result total
     public static function sheetTotal($subjects, $result)
     {
-        $max = collect($subjects)->map(fn ($m) => $m->max_marks ?? null)->filter(fn ($v) => is_numeric($v));
+        // old: ->map(fn ($m) => $m->max_marks ?? null) (theory only). T357 R2: combined theory + practical max when the subject has an evaluate() row
+        $max = collect($subjects)->map(fn ($m) => isset($m->ev['max']) ? $m->ev['max'] : ($m->max_marks ?? null))->filter(fn ($v) => is_numeric($v));
 
         if ($max->isEmpty()) {
             return $result->total_marks ?? null;
@@ -303,13 +304,28 @@ class PrintDesignService
         $exam = (new Exam)->forceFill(['name' => 'Mid Term Exam']);
         $exam->setRelation('academicYear', $year);
 
-        $subjects = collect([['English', 78], ['Urdu', 85], ['Mathematics', 92], ['Science', 74], ['Islamiyat', 88]])
-            ->map(fn ($s) => (object) [
-                'subject'        => (object) ['name' => $s[0]],
-                'marks_obtained' => $s[1],
-                'max_marks'      => 100,
-                'passing_marks'  => 33,
-            ]);
+        // old: Science 74 / 100 theory only. T357 R2: Science = Theory 52 / 75 (pass 25) + Practical 22 / 25 (pass 8), same 74 / 100, so the totals (500 / 417) stay the same
+        // and the Design pages preview the wide Theory / Practical table
+        $subjects = collect([['English', 78], ['Urdu', 85], ['Mathematics', 92], ['Science', 52], ['Islamiyat', 88]])
+            ->map(function ($s) {
+                $practical = $s[0] === 'Science';
+                $mark = (object) [
+                    'subject'        => (object) ['name' => $s[0]],
+                    'marks_obtained' => $s[1],
+                    'practical_marks' => $practical ? 22 : null,
+                    'max_marks'      => $practical ? 75 : 100,
+                    'passing_marks'  => $practical ? 25 : 33,
+                    'practical_max_marks' => $practical ? 25 : null,
+                    'practical_passing_marks' => $practical ? 8 : null,
+                ];
+                $mark->ev = [
+                    'theory_max' => (float) $mark->max_marks, 'theory_got' => (float) $s[1], 'has_practical' => $practical,
+                    'practical_max' => $practical ? 25.0 : 0.0, 'practical_got' => $practical ? 22.0 : 0.0,
+                    'max' => $practical ? 100.0 : 100.0, 'obtained' => $practical ? 74.0 : (float) $s[1], 'failed' => false,
+                ];
+
+                return $mark;
+            });
 
         $result = (object) [
             'total_marks'    => 500,
@@ -331,6 +347,7 @@ class PrintDesignService
                 'grades'     => collect([['A+', 90, 100], ['A', 80, 89.99], ['B', 70, 79.99], ['C', 60, 69.99], ['D', 50, 59.99], ['E', 33, 49.99], ['F', 0, 32.99]])
                     ->map(fn ($g) => (object) ['grade_name' => $g[0], 'min_percentage' => $g[1], 'max_percentage' => $g[2]]),
                 'total_students' => 30,
+                'has_practical'  => true, // T357 R2: the sample has one practical subject
             ]]),
         ];
     }
@@ -346,7 +363,8 @@ class PrintDesignService
 
         // same shape as PrintReportCardController::generate (max_marks / passing_marks / total_marks / grade_label per subject)
         $subjectMarks = $one['subjects']->map(function ($m) use ($one) {
-            $pct = round($m->marks_obtained / $m->max_marks * 100, 2);
+            // old: round($m->marks_obtained / $m->max_marks * 100, 2) (theory only; now combined theory + practical)
+            $pct = round($m->ev['obtained'] / $m->ev['max'] * 100, 2);
             $m->total_marks = $m->max_marks;
             $m->grade_label = self::gradeFor($pct, $one['grades']);
             return $m;
@@ -369,6 +387,7 @@ class PrintDesignService
                 'subjectMarks'   => $subjectMarks,
                 'grades'         => $one['grades'],
                 'total_students' => 30,
+                'has_practical'  => true,
                 'promotion'      => 'Promoted to Class 6',
                 'attendance'     => [
                     'from'       => $from,

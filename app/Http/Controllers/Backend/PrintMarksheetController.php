@@ -114,8 +114,10 @@ class PrintMarksheetController extends Controller
             ? MarksGrade::where('exam_id', $exam->id)->orderBy('min_percentage', 'desc')->get()
             : collect();
         $sizes = [];
+        // T357 R2: any subject of this exam + class has a practical part = every sheet of the class prints the wide Theory / Practical table
+        $hasPractical = $examSchedules->contains(fn ($s) => $s->hasPractical());
 
-        $sheets = collect($request->enrollment_ids)->map(function ($enrollmentId) use ($exam, $request, $examSchedules, $template, $grades, &$sizes) {
+        $sheets = collect($request->enrollment_ids)->map(function ($enrollmentId) use ($exam, $request, $examSchedules, $template, $grades, &$sizes, $hasPractical) {
             $enrollment = Enrollment::with(['student.parent', 'schoolClass', 'section'])->whereHas('student')->findOrFail($enrollmentId); // soft-deleted student = 404 (500 nahi)
             $student    = $enrollment->student;
 
@@ -132,6 +134,10 @@ class PrintMarksheetController extends Controller
                     $schedule = $examSchedules->get($mark->subject_id);
                     $mark->max_marks     = $schedule->max_marks ?? '-';
                     $mark->passing_marks = $schedule->passing_marks ?? '-';
+                    // T357 R2: theory + practical values of this subject (ev = ExamSchedule::evaluate), null when the subject is not scheduled
+                    $mark->practical_max_marks     = $schedule->practical_max_marks ?? null;
+                    $mark->practical_passing_marks = $schedule->practical_passing_marks ?? null;
+                    $mark->ev = $schedule ? $schedule->evaluate($mark) : null;
                     // Ensure remark exists or fallback
                     $mark->remark        = $mark->remark ?? '-';
                     return $mark;
@@ -168,6 +174,7 @@ class PrintMarksheetController extends Controller
                 'body_text'  => $bodyText,
                 'grades'     => $grades,
                 'total_students' => $totalStudents,
+                'has_practical'  => $hasPractical,
             ];
         });
 

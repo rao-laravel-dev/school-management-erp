@@ -71,7 +71,10 @@
                     </div>
                     <div class="col-md-4 col-6">
                         <span class="text-muted small d-block">Status</span>
-                        @if(strcasecmp($result->status, 'Pass') == 0)
+                        {{-- T355: "Promoted (1 Subject)" = Pass with 1 failed subject (warning colour) --}}
+                        @if(strcasecmp($result->status, 'Pass') == 0 && (int) $result->failed_subjects === 1)
+                        <span class="badge bg-warning-subtle text-warning px-3">{{ $result->status_label }}</span>
+                        @elseif(strcasecmp($result->status, 'Pass') == 0)
                         <span class="badge bg-success-subtle text-success px-3">Pass</span>
                         @else
                         <span class="badge bg-danger-subtle text-danger px-3">Fail</span>
@@ -113,6 +116,56 @@
     <div class="card-body">
         <div class="table-responsive">
             <table id="subject-marks-table" class="table table-sm table-bordered table-striped w-100">
+                {{-- T357 R2: a class with a practical part shows Theory / Practical columns (subjects without practical show "-"); other classes keep the table below as before --}}
+                @if(!empty($hasPractical))
+                <thead>
+                    <tr>
+                        <th>Subject</th>
+                        <th>Theory Total</th>
+                        <th>Theory Passing</th>
+                        <th>Theory Obtained</th>
+                        <th>Practical Total</th>
+                        <th>Practical Passing</th>
+                        <th>Practical Obtained</th>
+                        <th>Total</th>
+                        <th>Obtained</th>
+                        <th>Status</th>
+                        <th>Remark</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach($subjectMarks as $mark)
+                    @php
+                        $schedule = $examSchedules[$mark->subject_id] ?? null;
+                        $e = $mark->ev;
+                        $hp = $e && $e['has_practical'];
+                        $nf = fn ($v) => is_numeric($v) ? (fmod((float) $v, 1.0) == 0.0 ? (int) $v : round((float) $v, 2)) : '-';
+                        $failed = $e ? $e['failed'] : null;
+                    @endphp
+                    <tr>
+                        <td>{{ $mark->subject->name ?? '-' }}</td>
+                        <td><span class="badge bg-danger-subtle text-danger px-3">{{ $schedule ? $nf($schedule->max_marks) : '-' }}</span></td>
+                        <td><span class="badge bg-warning-subtle text-warning px-3">{{ $schedule ? $nf($schedule->passing_marks) : '-' }}</span></td>
+                        <td>{{ $nf($mark->marks_obtained) }}</td>
+                        <td>{{ $hp ? $nf($schedule->practical_max_marks) : '-' }}</td>
+                        <td>{{ $hp ? $nf($schedule->practical_passing_marks) : '-' }}</td>
+                        <td>{{ $hp ? $nf($mark->practical_marks) : '-' }}</td>
+                        <td>{{ $e ? $nf($e['max']) : '-' }}</td>
+                        <td><span class="badge {{ $failed === null ? 'bg-secondary-subtle text-secondary' : ($failed ? 'bg-danger-subtle text-danger' : 'bg-success-subtle text-success') }} px-3">{{ $e ? $nf($e['obtained']) : '-' }}</span></td>
+                        <td>
+                            @if($failed === null)
+                            <span class="badge bg-secondary-subtle text-secondary px-3">-</span>
+                            @elseif($failed)
+                            <span class="badge bg-danger-subtle text-danger px-3">Fail</span>
+                            @else
+                            <span class="badge bg-success-subtle text-success px-3">Pass</span>
+                            @endif
+                        </td>
+                        <td>{{ $mark->remark ?? '-' }}</td>
+                    </tr>
+                    @endforeach
+                </tbody>
+                @else
                 <thead>
                     <tr>
                         <th>Subject</th>
@@ -157,6 +210,7 @@
                     </tr>
                     @endforeach
                 </tbody>
+                @endif
             </table>
         </div>
     </div>
@@ -192,7 +246,7 @@
     $('#subject-marks-table').DataTable({
         columnDefs: [{
             orderable: false,
-            targets: [4, 5]
+            targets: @json(!empty($hasPractical) ? [9, 10] : [4, 5]) // old: [4, 5]
         }],
         language: {
             emptyTable: '<div class="alert alert-danger d-flex align-items-center mb-0"><i class="bx bx-error-circle me-2"></i> No data available in the table</div>'
@@ -213,6 +267,10 @@
                 $maxMarks = $schedule->max_marks ?? null;
                 $obtained = $mark->marks_obtained;
                 $pct = ($maxMarks && $obtained !== null) ? round(($obtained / $maxMarks) * 100, 2) : 0;
+                // T357 R2: subject with a practical part = combined percentage
+                if (!empty($mark->ev) && $mark->ev['has_practical'] && $mark->ev['max'] > 0) {
+                    $pct = round($mark->ev['obtained'] / $mark->ev['max'] * 100, 2);
+                }
             @endphp
             {{ $pct }},
         @endforeach

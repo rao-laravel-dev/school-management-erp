@@ -172,6 +172,10 @@
             <div class="section-title">Academic Performance</div>
             {{-- T346: watermark behind the marks table (Background Position = "Behind marks table") --}}
             @if($bgs['table'])<div class="ep-wm-box"><img class="ep-wm" src="{{ $bgs['url'] }}" data-preview-img="background_image" style="width: {{ $bgs['size'] }}%; opacity: {{ $bgs['alpha'] }};" alt="">@endif
+            {{-- T357 R2: a class with a practical part prints the wide Theory / Practical table (shared partial); other classes keep the table below exactly as before --}}
+            @if(!empty($sheet['has_practical']))
+            @include('partials.exam_print.practical_table', ['subjects' => $sheet['subjectMarks'], 'result' => $sheet['result'], 'grades' => $sheet['grades'], 'tableClass' => 'marks-table', 'leftClass' => '', 'details' => false, 'showGrade' => true, 'remark' => false])
+            @else
             <table class="marks-table">
                 <thead>
                     <tr>
@@ -206,6 +210,7 @@
                     </tfoot>
                 @endif
             </table>
+            @endif
             @if($bgs['table'])</div>@endif
 
             {{-- Attendance Summary — cumulative session-start to this exam --}}

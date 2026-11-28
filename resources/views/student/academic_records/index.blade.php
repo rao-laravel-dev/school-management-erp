@@ -134,7 +134,8 @@
                             <td>{{ $result->percentage }}%</td>
                             <td>{{ optional($result->grade)->grade_name ?: '-' }}</td>
                             <td>
-                                <span class="badge {{ $isPassed ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger' }}">{{ $isPassed ? 'Pass' : 'Fail' }}</span>
+                                {{-- T355: "Promoted (1 Subject)" label (Pass + 1 failed subject, warning colour); old: only Pass / Fail --}}
+                                <span class="badge {{ ($isPassed && (int) $result->failed_subjects === 1) ? 'bg-warning-subtle text-warning' : ($isPassed ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger') }}">{{ $isPassed ? $result->status_label : 'Fail' }}</span>
                             </td>
                             <td>
                                 @if($result->enrollment_id == $activeEnrollmentId)

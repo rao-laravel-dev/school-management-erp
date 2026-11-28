@@ -139,6 +139,10 @@
         {{-- T346: watermark behind the marks table (Background Position = "Behind marks table") --}}
         @php $bgs = $bgs ?? \App\Services\PrintDesignService::background($template); @endphp
         @if($bgs['table'])<div class="ep-wm-box"><img class="ep-wm" src="{{ $bgs['url'] }}" data-preview-img="background_image" style="width: {{ $bgs['size'] }}%; opacity: {{ $bgs['alpha'] }};" alt="">@endif
+        {{-- T357 R2: a class with a practical part prints the wide Theory / Practical table (shared partial); other classes keep the table below exactly as before --}}
+        @if(!empty($sheet['has_practical']))
+        @include('partials.exam_print.practical_table', ['tableClass' => 'ep-table', 'leftClass' => 'l', 'details' => $details, 'remark' => false])
+        @else
         <table class="ep-table">
             <thead>
                 <tr>
@@ -193,6 +197,7 @@
                 </tr>
             </tfoot>
         </table>
+        @endif
         @if($bgs['table'])</div>@endif
 
         <div class="ep-lower">
@@ -201,7 +206,8 @@
             <div class="ep-summary boxes">
                 <div><span class="k">Percentage</span><span class="v">{{ isset($result->percentage) ? $result->percentage . '%' : '-' }}</span></div>
                 <div><span class="k">Grade</span><span class="v">{{ $result->grade->grade_name ?? '-' }}</span></div>
-                <div><span class="k">Result</span><span class="v">{{ $result->status ?? '-' }}</span></div>
+                {{-- old: $result->status (T355: "Promoted (1 Subject)" label) --}}
+                <div><span class="k">Result</span><span class="v">{{ $result->status_label ?? $result->status ?? '-' }}</span></div>
                 {{-- old: <span class="v"> (a value like "1 / 6" could wrap onto 2 lines) --}}
                 <div><span class="k">Position</span><span class="v" style="white-space: nowrap;">{{ $positionText }}</span></div>
             </div>
@@ -209,7 +215,7 @@
             <div class="ep-summary">
                 <div><span class="k">Marks In Words</span><span class="v">{{ $wordsText }}</span></div>
                 <div><span class="k">Percentage</span><span class="v">{{ isset($result->percentage) ? $result->percentage . '%' : '-' }}</span></div>
-                <div><span class="k">Result</span><span class="v">{{ $result->status ?? '-' }}</span></div>
+                <div><span class="k">Result</span><span class="v">{{ $result->status_label ?? $result->status ?? '-' }}</span></div>
                 <div><span class="k">Position</span><span class="v" style="white-space: nowrap;">{{ $positionText }}</span></div>
             </div>
             @endif

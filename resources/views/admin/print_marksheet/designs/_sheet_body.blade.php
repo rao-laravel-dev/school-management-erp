@@ -46,6 +46,10 @@
 {{-- T346: watermark behind the marks table (Background Position = "Behind marks table") --}}
 @php $bgs = $bgs ?? \App\Services\PrintDesignService::background($template); @endphp
 @if($bgs['table'])<div class="ep-wm-box"><img class="ep-wm" src="{{ $bgs['url'] }}" data-preview-img="background_image" style="width: {{ $bgs['size'] }}%; opacity: {{ $bgs['alpha'] }};" alt="">@endif
+{{-- T357 R2: a class with a practical part prints the wide Theory / Practical table (shared partial); other classes keep the table below exactly as before --}}
+@if(!empty($sheet['has_practical']))
+@include('partials.exam_print.practical_table', ['tableClass' => 'ep-table', 'leftClass' => 'l', 'details' => $details, 'remark' => $template->show_remark])
+@else
 <table class="ep-table">
     <thead>
         <tr>
@@ -113,6 +117,7 @@
         </tr>
     </tfoot>
 </table>
+@endif
 @if($bgs['table'])</div>@endif
 
 <div class="ep-lower {{ ($template->show_summary_boxes && $template->show_grade_scale && $grades->count()) ? 'two' : '' }}">
@@ -121,7 +126,8 @@
 <div class="ep-summary boxes">
     <div><span class="k">Percentage</span><span class="v">{{ isset($result->percentage) ? $result->percentage . '%' : '-' }}</span></div>
     <div><span class="k">Grade</span><span class="v">{{ $result->grade->grade_name ?? '-' }}</span></div>
-    <div><span class="k">Result</span><span class="v">{{ $result->status ?? '-' }}</span></div>
+    {{-- old: $result->status (T355: "Promoted (1 Subject)" label) --}}
+    <div><span class="k">Result</span><span class="v">{{ $result->status_label ?? $result->status ?? '-' }}</span></div>
     <div><span class="k">Position</span><span class="v">{{ $position ? $position . ($totalStudents ? ' / ' . $totalStudents : '') : '-' }}</span></div>
 </div>
 @else
@@ -131,7 +137,7 @@
     {{-- old (T346 R2: plain marksheet has no Grade):
     <div><span class="k">Grade</span><span class="v">{{ $result->grade->grade_name ?? '-' }}</span></div>
     <div><span class="k">Status</span><span class="v">{{ $result->status ?? '-' }}</span></div> --}}
-    <div><span class="k">Result</span><span class="v">{{ $result->status ?? '-' }}</span></div>
+    <div><span class="k">Result</span><span class="v">{{ $result->status_label ?? $result->status ?? '-' }}</span></div>
     <div><span class="k">Position</span><span class="v">{{ \App\Services\PrintDesignService::positionText($result, $totalStudents) }}</span></div>
 </div>
 @endif
