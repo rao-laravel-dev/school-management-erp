@@ -27,9 +27,11 @@ class ConvertStudentRollNumbers extends Command
             return self::FAILURE;
         }
 
-        $all = Enrollment::with(['student', 'schoolClass', 'section'])
+        // old: Enrollment::with(['student', 'schoolClass', 'section'])->where(...)->whereHas('student')->get(); (trashed students were skipped)
+        // trashed students are converted too (withTrashed on the student)
+        $all = Enrollment::with(['student' => fn($q) => $q->withTrashed(), 'schoolClass', 'section'])
             ->where('academic_year_id', $year->id)
-            ->whereHas('student') // soft-deleted student: skipped (its roll still counts as used)
+            ->whereHas('student', fn($q) => $q->withTrashed())
             ->get();
 
         try {

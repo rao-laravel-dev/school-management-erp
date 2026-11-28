@@ -25,6 +25,13 @@
                 </a>
             </div>
             <div class="card-body">
+                <div class="row mb-3">
+                    <div class="col-md-4">
+                        <input type="text" id="trash-keyword" class="form-control form-control-sm"
+                            placeholder="Search name, admission no, roll no..." value="{{ $keyword }}" autocomplete="off">
+                    </div>
+                </div>
+                <div id="trash-results">
                 <div class="table-responsive">
                     <table id="example" class="table table-striped table-bordered align-middle" style="width:100%">
                         <thead class="table-light">
@@ -42,7 +49,8 @@
                         <tbody>
                             @forelse($trashedStudents as $key => $item)
                             <tr>
-                                <td>{{ $key + 1 }}</td>
+                                {{-- old: <td>{{ $key + 1 }}</td> --}}
+                <td>{{ $trashedStudents->firstItem() + $loop->index }}</td>
                                 <td class="text-center align-middle">
                                     {{-- Make sure path matches your student uploads folder --}}
                                     <img src="{{ $item->photo_url }}" class="rounded shadow-sm p-1 border" width="45" height="45" alt="Photo">
@@ -80,6 +88,8 @@
                         </tbody>
                     </table>
                 </div>
+                <div class="mt-3">{{ $trashedStudents->links('pagination::bootstrap-5') }}</div>
+                </div>
             </div>
         </div>
     </div>
@@ -108,6 +118,27 @@
         @if(session('toastr-error'))
         toastr.error("{{ session('toastr-error') }}", "Error");
         @endif
+
+        // --- LIVE SEARCH: server-side, debounce 400 ms, min 2 chars (empty = full list) ---
+        let trashTimer;
+        function loadTrash(url) {
+            $.get(url, function(html) {
+                $('#trash-results').html($('<div>').append($.parseHTML(html)).find('#trash-results').html());
+            });
+        }
+        $('#trash-keyword').on('input', function() {
+            let kw = $.trim($(this).val());
+            clearTimeout(trashTimer);
+            if (kw.length === 1) return; // 1 char: wait
+            trashTimer = setTimeout(function() {
+                loadTrash('{{ route('students.trash') }}' + (kw ? '?keyword=' + encodeURIComponent(kw) : ''));
+            }, 400);
+        });
+        // pagination links inside the results load via AJAX too (keyword kept by withQueryString)
+        $(document).on('click', '#trash-results .pagination a', function(e) {
+            e.preventDefault();
+            loadTrash($(this).attr('href'));
+        });
 
         // --- FORCE DELETE CONFIRMATION (already present, just moved inside ready) ---
         $(document).on('click', '.force-delete-btn', function(e) {

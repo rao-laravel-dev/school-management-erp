@@ -1472,10 +1472,25 @@ class StudentController extends Controller
     {
         // old: $trashedStudents = Student::onlyTrashed()->latest()->get();
         // T356: roll no of the latest enrollment (enrollment may be soft-deleted too, so withTrashed)
+        // old: $trashedStudents = Student::onlyTrashed()
+        //     ->with(['enrollments' => fn($q) => $q->withTrashed()->orderByDesc('id')])
+        //     ->latest()->get();
+        // Trash search (name, admission no, roll no): server-side LIKE + pagination
+        $keyword = trim((string) request('keyword', ''));
         $trashedStudents = Student::onlyTrashed()
             ->with(['enrollments' => fn($q) => $q->withTrashed()->orderByDesc('id')])
-            ->latest()->get();
-        return view('admin.students.trash', compact('trashedStudents'));
+            ->when(mb_strlen($keyword) >= 2, function ($q) use ($keyword) {
+                $like = '%' . addcslashes($keyword, '\\%_') . '%';
+                $q->where(function ($w) use ($like) {
+                    $w->where('first_name', 'like', $like)
+                      ->orWhere('last_name', 'like', $like)
+                      ->orWhereRaw("CONCAT(first_name, ' ', last_name) LIKE ?", [$like])
+                      ->orWhere('admission_no', 'like', $like)
+                      ->orWhereHas('enrollments', fn($e) => $e->withTrashed()->where('roll_no', 'like', $like));
+                });
+            })
+            ->latest()->paginate(25)->withQueryString();
+        return view('admin.students.trash', compact('trashedStudents', 'keyword'));
     }
 
     // 2. Soft Delete
