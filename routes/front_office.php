@@ -43,6 +43,7 @@ use App\Http\Controllers\Backend\StudentCategoryController;
 use App\Http\Controllers\Backend\StudentHouseController;
 use App\Http\Controllers\Backend\StudentImportController;
 use App\Http\Controllers\Backend\StudentLedgerController; // NEW 25-11-26 (T347)
+use App\Http\Controllers\Backend\FeeDefaulterController; // NEW 28-11-26 (T352)
 use App\Http\Controllers\Backend\StudentPromotionController;
 use App\Http\Controllers\Backend\SyllabusStatusController;
 use App\Http\Controllers\Backend\TeacherTimetableController;
@@ -379,6 +380,19 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/{studentId}/print', 'print')->whereNumber('studentId')->name('print');
             Route::get('/{studentId}/pdf', 'pdf')->whereNumber('studentId')->name('pdf');
             Route::get('/{studentId}/excel', 'excel')->whereNumber('studentId')->name('excel');
+        });
+    });
+
+    // ==========================================
+    // FEE DEFAULTERS (overdue fees report, T352)
+    // ==========================================
+    Route::prefix('fee-defaulters')->name('fee_defaulters.')->middleware(['can:access-fee-defaulters'])->group(function () {
+        Route::controller(FeeDefaulterController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/sections/{classId}', 'getSections')->whereNumber('classId')->name('sections');
+            Route::get('/print', 'print')->name('print');
+            Route::get('/pdf', 'pdf')->name('pdf');
+            Route::get('/excel', 'excel')->name('excel');
         });
     });
     // ==========================================

@@ -133,6 +133,68 @@ class FeeVoucherService
     }
 
     /**
+     * Set-based version of overdue() for many students (Fee Defaulters report, T352): same rule, same numbers, no per-student loop.
+     * Returns [student_id => ['balance','late_fee','total','months','month_list']], students with total 0 are left out.
+     * $month (Y-m): only that month's overdue rows and that month's pending late fee; null = everything overdue till today.
+     */
+    public function overdueMany(array $studentIds, ?string $month = null): Collection
+    {
+        $result = collect();
+        $ids    = array_values(array_unique(array_map('intval', $studentIds)));
+
+        if (!$ids) {
+            return $result;
+        }
+
+        // Same rows as overdue(): unpaid / partial, due_date before today, pending > 0
+        $rows = collect();
+        foreach (array_chunk($ids, 1000) as $chunk) {
+            $rows = $rows->concat(
+                StudentFees::select('id', 'student_id', 'period', 'due_date', 'amount', 'discount', 'paid_amount')
+                    ->whereIn('student_id', $chunk)
+                    ->whereIn('status', ['unpaid', 'partial'])
+                    ->whereDate('due_date', '<', today())
+                    ->get()
+                    ->filter(fn($f) => ((float) $f->amount - (float) $f->discount - (float) $f->paid_amount) > 0)
+            );
+        }
+
+        if ($month) {
+            $rows = $rows->filter(fn($f) => $this->monthOf($f) === $month);
+        }
+
+        $rowsByStudent = $rows->groupBy('student_id');
+        $lateByStudent = $this->pendingLateFees($ids); // one set-based call for all students
+
+        foreach (array_unique(array_merge($rowsByStudent->keys()->all(), $lateByStudent->keys()->all())) as $studentId) {
+            $studentRows = $rowsByStudent->get($studentId, collect());
+            $late        = $lateByStudent->get($studentId, collect());
+
+            if ($month) {
+                $late = $late->filter(fn($l, $m) => $m === $month);
+            }
+
+            $balance = $studentRows->sum(fn($f) => (float) $f->amount - (float) $f->discount - (float) $f->paid_amount);
+            $lateFee = $late->sum('amount');
+            $months  = $studentRows->map(fn($f) => $this->monthOf($f))->merge($late->keys())->unique()->sort()->values();
+
+            if (round($balance + $lateFee, 2) <= 0) {
+                continue;
+            }
+
+            $result[$studentId] = [
+                'balance'    => round($balance, 2),
+                'late_fee'   => round($lateFee, 2),
+                'total'      => round($balance + $lateFee, 2),
+                'months'     => $months->count(),
+                'month_list' => $months->all(),
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
      * Charge the pending late fee of the given months. Call inside the caller's DB::transaction().
      * Locks the student's fee rows so a double click cannot charge the same month twice.
      * Each late fee = one Transaction (category fee, fine = amount, note "Late fee") + one student_fee_fines row.

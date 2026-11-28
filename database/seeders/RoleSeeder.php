@@ -114,6 +114,7 @@ class RoleSeeder extends Seeder
             'manage-fee-structures',
             'access-fee-collections',
             'access-student-ledger',        // student_ledger.* (read-only fee statement)
+            'access-fee-defaulters',        // fee_defaulters.* (overdue fees report)
             'manage-fee-collections',
             'manage-fee-due-dates',
             'manage-fee-vouchers',
@@ -213,6 +214,7 @@ class RoleSeeder extends Seeder
             'access-leave-application',
             'access-front-office',
             'access-student-ledger',        // student_ledger.* (read-only fee statement; no collect/receipt links without their own permission)
+            'access-fee-defaulters',        // fee_defaulters.* (overdue fees report; Collect Fee link needs access-fee-collections)
             // Fee + finance permissions receptionist se hata di (08-10-2026)
             // T354: receptionist collects fees (same as accountant: collect, receipt, voucher print, report, due date). No fee structure / types / billing / expenses.
             'access-fee-collections',       // fees.collect.index / show / receipt
@@ -265,6 +267,7 @@ class RoleSeeder extends Seeder
             'access-fee-structures',
             'access-fee-collections',
             'access-student-ledger',        // student_ledger.* (read-only fee statement)
+            'access-fee-defaulters',        // fee_defaulters.* (overdue fees report)
             'access-fee-types',
             'access-bank-accounts',
             'access-expense-categories',

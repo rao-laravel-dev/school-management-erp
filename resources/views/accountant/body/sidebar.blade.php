@@ -16,7 +16,7 @@
         </li>
 
         {{-- Fees --}}
-        @canany(['access-fee-collections', 'access-student-ledger', 'manage-fee-collections', 'access-fee-structures', 'access-fee-types', 'access-discount-policies', 'access-fine-policies'])
+        @canany(['access-fee-collections', 'access-student-ledger', 'access-fee-defaulters', 'manage-fee-collections', 'access-fee-structures', 'access-fee-types', 'access-discount-policies', 'access-fine-policies'])
         @php $open = request()->routeIs('fees.*', 'student_ledger.*','fee_structure.*', 'fee_types.*', 'discount_policies.*', 'fine_policies.*'); @endphp
         <li class="{{ $open ? 'mm-active' : '' }}">
             <a href="javascript:;" class="has-arrow">
@@ -29,6 +29,9 @@
                 @endcan
                 @can('access-student-ledger')
                 <li class="{{ request()->routeIs('student_ledger.*') ? 'mm-active' : '' }}"><a href="{{ route('student_ledger.index') }}"><i class='bx bx-radio-circle'></i>Student Ledger</a></li>
+                @endcan
+                @can('access-fee-defaulters')
+                <li class="{{ request()->routeIs('fee_defaulters.*') ? 'mm-active' : '' }}"><a href="{{ route('fee_defaulters.index') }}"><i class='bx bx-radio-circle'></i>Fee Defaulters</a></li>
                 @endcan
                 @can('manage-fee-collections')
                 <li class="{{ request()->routeIs('fees.collect.report') ? 'mm-active' : '' }}"><a href="{{ route('fees.collect.report') }}"><i class='bx bx-radio-circle'></i>Fee Collection Report</a></li>
@@ -161,7 +164,7 @@
 
         {{-- Admin ne jo modules grant kiye (jo is sidebar mein pehle se nahi), @can ke saath --}}
         @include('admin.body.partials.granted_modules', ['skip' => [
-            'fee_collect', 'student_ledger', 'fee_report', 'fee_structure', 'fee_types', 'discount_policies',
+            'fee_collect', 'student_ledger', 'fee_defaulters', 'fee_report', 'fee_structure', 'fee_types', 'discount_policies',
             'bank_accounts', 'expense_categories', 'expenses',
             'salary_slips', 'staff_att_report',
             'receptionist_list', 'all_teachers', 'students_list',
