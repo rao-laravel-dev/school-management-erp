@@ -1,6 +1,13 @@
 @forelse($enrollments as $enrollment)
 <tr>
-    <td class="text-center align-middle">{{ $loop->iteration }}</td>
+    {{-- old: <td class="text-center align-middle">{{ $loop->iteration }}</td> (T358 R3: checkbox on Pending rows, inside the same cell so the columns do not change) --}}
+    <td class="text-center align-middle text-nowrap">
+        @can('manage-students')
+        {{-- old: @if((int) $enrollment->student->status === 2) ... @endif (checkbox on Pending rows only). Now every row; the server approves only Pending ones and reports the rest as skipped --}}
+        <input type="checkbox" class="form-check-input pending-check me-1" value="{{ $enrollment->student->id }}">
+        @endcan
+        {{ $loop->iteration }}
+    </td>
     <td class="text-center align-middle">
         {{-- FIXED: Yahan $student ke bajaye $enrollment->student use karein --}}
         <img src="{{ $enrollment->student->photo_url }}" class="rounded shadow-sm p-1 border" width="45" height="45" alt="Student">

@@ -119,6 +119,13 @@
                     </button>
                     @endcan
 
+                    {{-- T358 R3: bulk approve (shown only while Pending students are ticked) --}}
+                    @can('manage-students')
+                    <button type="button" id="btn-approve-selected" class="btn btn-success btn-sm d-none">
+                        <i class="bx bx-check-circle"></i> Approve selected (<span id="approve-selected-count">0</span>)
+                    </button>
+                    @endcan
+
                     {{-- Export Excel Button: JS current filters URL mein attach karke navigate karega --}}
                     @can('access-students')
                     <button type="button" id="btn-export-excel" class="btn btn-success btn-sm" title="Export Excel">
@@ -198,7 +205,13 @@
                     <table id="example" class="table table-striped table-bordered align-middle" style="width:100%">
                         <thead class="table-light">
                             <tr>
-                                <th>#</th>
+                                {{-- old: <th>#</th> --}}
+                                <th class="text-nowrap">
+                                    @can('manage-students')
+                                    <input type="checkbox" id="select-all-pending" class="form-check-input me-1" title="Select all students in the list">
+                                    @endcan
+                                    #
+                                </th>
                                 <th>Profile</th>
                                 <th>Full Name</th>
                                 <th>Father Name</th>
@@ -323,6 +336,7 @@
                         });
 
                         $('#directory-badge').text('Records: ' + res.count);
+                        updateBulkApprove(); // T358 R3: rows were re-drawn, nothing ticked
                     }
                 },
                 error: function(err) {
@@ -484,6 +498,92 @@
                 }
             });
         }
+
+        // --- T358 R3: BULK APPROVE (Pending rows only) ---
+        // all rows of the table (DataTables keeps only the current page in the DOM, so its row nodes are used)
+        function allStudentRows() {
+            if ($.fn.DataTable.isDataTable('#example')) {
+                return $($('#example').DataTable().rows({ search: 'applied' }).nodes());
+            }
+            return $('#student-table-body tr');
+        }
+
+        function updateBulkApprove() {
+            let total = allStudentRows().find('.pending-check').length;
+            let checked = allStudentRows().find('.pending-check:checked').length;
+            $('#approve-selected-count').text(checked);
+            $('#btn-approve-selected').toggleClass('d-none', checked === 0);
+            $('#select-all-pending').prop('checked', total > 0 && checked === total);
+        }
+
+        $('#select-all-pending').on('change', function() {
+            allStudentRows().find('.pending-check').prop('checked', this.checked);
+            updateBulkApprove();
+        });
+
+        $(document).on('change', '.pending-check', updateBulkApprove);
+
+        $('#btn-approve-selected').on('click', function() {
+            let ids = [];
+            allStudentRows().find('.pending-check:checked').each(function() {
+                ids.push($(this).val());
+            });
+            if (ids.length === 0) return;
+            if (ids.length > 500) {
+                toastr.error('You can approve at most 500 students at once. Please select fewer.');
+                return;
+            }
+
+            Swal.fire({
+                title: 'Approve ' + ids.length + ' student(s)?',
+                text: 'Their logins and their parents\' logins will be activated and the monthly fees will be generated.',
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonColor: '#28a745',
+                cancelButtonColor: '#dc3545',
+                confirmButtonText: 'Yes, approve',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+                if (!result.isConfirmed) return;
+
+                let btn = $('#btn-approve-selected').prop('disabled', true);
+                $.ajax({
+                    url: "{{ route('students.approve_bulk') }}",
+                    type: 'POST',
+                    data: { ids: ids },
+                    dataType: 'json',
+                    success: function(res) {
+                        if (res.activeCount !== undefined) $('#active-count').text(res.activeCount);
+                        if (res.inactiveCount !== undefined) $('#inactive-count').text(res.inactiveCount);
+                        if (res.pendingCount !== undefined) $('#pending-count').text(res.pendingCount);
+                        if (res.leftCount !== undefined) $('#left-count').text(res.leftCount);
+
+                        if (res.approved > 0) {
+                            toastr.success(res.approved + ' student(s) approved.');
+                        }
+                        if (res.warnings && res.warnings.length > 0) {
+                            let wlines = $.map(res.warnings.slice(0, 5), function(s) { return $('<div>').text(s.name + ': ' + s.reason).html(); });
+                            if (res.warnings.length > 5) wlines.push('... and ' + (res.warnings.length - 5) + ' more');
+                            toastr.warning(wlines.join('<br>'), '', { timeOut: 15000, escapeHtml: false });
+                        }
+                        if (res.skipped.length > 0) {
+                            let lines = $.map(res.skipped.slice(0, 5), function(s) { return $('<div>').text(s.name + ': ' + s.reason).html(); });
+                            if (res.skipped.length > 5) lines.push('... and ' + (res.skipped.length - 5) + ' more');
+                            toastr.warning(res.skipped.length + ' skipped.<br>' + lines.join('<br>'), '', { timeOut: 10000, escapeHtml: false });
+                        }
+                        fetchStudents(); // reload the list with the current filters
+                    },
+                    error: function(xhr) {
+                        let msg = 'Bulk approve failed.';
+                        if (xhr.responseJSON && xhr.responseJSON.message) msg = xhr.responseJSON.message;
+                        toastr.error(msg);
+                    },
+                    complete: function() {
+                        btn.prop('disabled', false);
+                    }
+                });
+            });
+        });
 
         // --- 3. STATE 2 & 3: STANDARD APPROVED TOGGLE INTERACTION ---
         $(document).on('click', '.toggle-status-approved', function(e) {

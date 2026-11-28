@@ -609,6 +609,7 @@ Route::middleware(['auth'])->group(function () {
         // Sirf Admin ya specific permission wale (Status & Delete)
         Route::middleware(['can:manage-students'])->group(function () {
             Route::post('/students/approve/{id}', 'ApproveAdmission')->name('students.approve');
+            Route::post('/students/approve-bulk', 'BulkApproveAdmission')->name('students.approve_bulk'); // T358 R3
             Route::post('/students/status/{id}', 'StudentStatus')->name('students.status');
 
             // Soft Delete Routes

@@ -1346,6 +1346,7 @@ class StudentController extends Controller
             }
 
             // 💰 5. Approve hone pe baaki (recurring) fee types generate karo
+            $feeWarning = null; // T358: class + session ka fee structure hi na ho to approve chalta hai, bas warning milti hai
             if ($action === 'approve' && $enrollment) {
                 $alreadyAssignedTypeIds = StudentFees::where('student_id', $student->id)
                     ->pluck('fee_type_id')
@@ -1358,6 +1359,11 @@ class StudentController extends Controller
                     ->where('school_class_id', $enrollment->class_id)
                     ->where('academic_year_id', $enrollment->academic_year_id)
                     ->get();
+
+                if ($feeStructures->isEmpty()) {
+                    $className  = $enrollment->schoolClass->name ?? ('#' . $enrollment->class_id);
+                    $feeWarning = 'approved, but no fee structure for ' . $className . ' - fees not generated';
+                }
 
                 foreach ($feeStructures as $fs) {
                     $frequency = $fs->feeType->frequency ?? 'monthly';
@@ -1392,7 +1398,8 @@ class StudentController extends Controller
             $counts = $this->studentCounts();
             return response()->json([
                 'status' => ($action === 'approve' ? 1 : 0),
-                'message' => $msg,
+                'message' => $msg . ($feeWarning ? ' (' . ucfirst($feeWarning) . ')' : ''), // old: 'message' => $msg,
+                'fee_warning' => $feeWarning,
                 // old: 'activeCount' / 'inactiveCount' (sirf 0) / 'pendingCount' alag alag queries; ab page jaisi ek hi gintee
                 'activeCount' => $counts['active'],
                 'inactiveCount' => $counts['inactive'],
@@ -1405,6 +1412,62 @@ class StudentController extends Controller
         }
     }
     // End Method
+
+    // T358 R3: approve several Pending students at once. Each student goes through the existing ApproveAdmission() (own transaction,
+    // login activation + recurring fee generation unchanged); a student that is not Pending or fails is reported, never silently skipped.
+    public function BulkApproveAdmission(Request $request)
+    {
+        $request->validate([
+            'ids'   => 'required|array|min:1|max:500',
+            'ids.*' => 'integer',
+        ], [
+            'ids.required' => 'Select at least one pending student.',
+            'ids.max'      => 'You can approve at most 500 students at once.',
+        ]);
+
+        set_time_limit(0);
+
+        $approved = 0;
+        $skipped  = []; // [name, reason]
+        $warnings = []; // approved but fees not generated: [name, reason]
+        foreach (array_unique($request->input('ids')) as $id) {
+            $student = Student::find($id);
+            if (!$student) {
+                $skipped[] = ['name' => '#' . $id, 'reason' => 'Student not found'];
+                continue;
+            }
+            $name = trim($student->first_name . ' ' . $student->last_name);
+            if ((int) $student->status !== 2) {
+                $skipped[] = ['name' => $name, 'reason' => 'skipped: not pending'];
+                continue;
+            }
+
+            $response = $this->ApproveAdmission(new Request(['action' => 'approve']), $student->id);
+            if ($response->getStatusCode() === 200) {
+                $approved++;
+                $ok = $response->getData(true);
+                if (!empty($ok['fee_warning'])) {
+                    $warnings[] = ['name' => $name, 'reason' => $ok['fee_warning']];
+                }
+            } else {
+                $data = $response->getData(true);
+                $skipped[] = ['name' => $name, 'reason' => isset($data['message']) ? $data['message'] : 'Approve failed'];
+            }
+        }
+
+        $counts = $this->studentCounts();
+        return response()->json([
+            'approved'      => $approved,
+            'skipped'       => $skipped,
+            'warnings'      => $warnings,
+            'activeCount'   => $counts['active'],
+            'inactiveCount' => $counts['inactive'],
+            'pendingCount'  => $counts['pending'],
+            'leftCount'     => $counts['left'],
+        ]);
+    }
+    // End Method
+
     public function StudentStatus($id)
     {
         $student = Student::findOrFail($id);
