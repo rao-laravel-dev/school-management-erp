@@ -35,7 +35,7 @@
                                             </label>
                                         </div>
 
-                                        <a href="{{ route('student_import.index') }}" class="btn btn-warning btn-sm">
+                                        {{-- old: route('student_import.index') (T358 R2: opens the import modal on the Students list) --}}<a href="{{ route('students.index', ['import' => 1]) }}" class="btn btn-warning btn-sm">
                                             <i class="bx bx-upload me-1"></i> Import Student
                                         </a>
                                     </div>

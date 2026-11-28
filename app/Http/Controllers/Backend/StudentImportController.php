@@ -2,24 +2,32 @@
 
 namespace App\Http\Controllers\Backend;
 
+use App\Exports\ImportFailedRowsExport;
 use App\Exports\StudentsTemplateExport;
 use App\Http\Controllers\Controller;
 use App\Imports\StudentsImport;
+use App\Traits\Importable;
 use Illuminate\Http\Request;
 use Maatwebsite\Excel\Facades\Excel;
 
 class StudentImportController extends Controller
 {
+    use Importable;
+
+    // session key that holds the uuid of the last failed-rows file
+    private const FAILED_KEY = 'student_import_failed';
+
     /**
-     * Show the bulk import upload page.
+     * T358 R2: the import now runs in a modal on the Students list. This URL (sidebar / old links) opens that modal.
      */
     public function index()
     {
-        return view('admin.student_import.index');
+        // old: return view('admin.student_import.index'); (old Bulk Import page, view file kept but no longer linked)
+        return redirect()->route('students.index', ['import' => 1]);
     }
 
     /**
-     * Download the sample Excel template (headers + 1 example row).
+     * Download the sample Excel template (Students sheet + Instructions sheet).
      */
     public function downloadTemplate()
     {
@@ -27,34 +35,37 @@ class StudentImportController extends Controller
     }
 
     /**
-     * Validate + import the uploaded Excel file. Whole-file-reject: if any
-     * row fails validation, nothing is inserted and the error list is shown.
+     * T358 R2: "Check File" (mode=check, nothing saved) or "Import" (mode=import, each valid row in its own transaction).
+     * Answers JSON for the modal on the Students list.
      */
     public function store(Request $request)
     {
-        $request->validate([
-            'file' => 'required|file|mimes:xlsx,xls',
-        ], [
-            'file.required' => 'Please select a file to import.',
-            'file.mimes'    => 'Only .xlsx or .xls files are allowed.',
-        ]);
+        // old (whole-file reject, redirect with import_errors):
+        // $request->validate(['file' => 'required|file|mimes:xlsx,xls']);
+        // $import = new StudentsImport();
+        // Excel::import($import, $request->file('file'));
+        // if (!empty($import->getErrors())) return back()->with('import_errors', $import->getErrors());
+        // return redirect()->route('student_import.index')->with('toastr-success', $import->getImportedCount() . ' students imported successfully.');
 
-        $import = new StudentsImport();
+        $request->validate(['mode' => 'required|in:check,import']);
 
-        try {
-            Excel::import($import, $request->file('file'));
-        } catch (\Throwable $e) {
-            return back()->with('import_errors', [
-                'File could not be processed. Please check it matches the template format. (' . $e->getMessage() . ')',
-            ]);
+        $import = new StudentsImport($request->input('mode') === 'check');
+
+        return response()->json($this->runRowImport($request, $import, self::FAILED_KEY));
+    }
+
+    /**
+     * Failed rows of the last Check / Import (same columns as the template + Errors), to fix and import again.
+     * The file id comes from the session only, never from the URL.
+     */
+    public function failedRows()
+    {
+        $rows = $this->loadFailedRows(self::FAILED_KEY);
+        if (!$rows) {
+            return redirect()->route('students.index')->with('toastr-error', 'No failed rows to download.');
         }
 
-        if (!empty($import->getErrors())) {
-            return back()->with('import_errors', $import->getErrors());
-        }
-
-        return redirect()->route('student_import.index')
-            ->with('toastr-success', $import->getImportedCount() . ' students imported successfully.');
+        return Excel::download(new ImportFailedRowsExport(StudentsImport::COLUMNS, $rows), 'students_failed_rows.xlsx');
     }
     // End Method
 }

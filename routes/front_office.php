@@ -1001,6 +1001,7 @@ Route::middleware(['auth'])->group(function () {
             Route::controller(StudentImportController::class)->group(function () {
                 Route::get('/', 'index')->name('index');
                 Route::get('/download-template', 'downloadTemplate')->name('download_template');
+                Route::get('/failed-rows', 'failedRows')->name('failed_rows'); // T358 R2
             });
         });
 

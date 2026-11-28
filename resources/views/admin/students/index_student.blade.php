@@ -113,9 +113,10 @@
 
                     {{-- Bulk Import Button: le jayega Bulk Import page pe, filters se independent --}}
                     @can('access-student-import')
-                    <a href="{{ route('student_import.index') }}" class="btn btn-info btn-sm" title="Import Students">
+                    {{-- old: <a href="{{ route('student_import.index') }}" class="btn btn-info btn-sm" title="Import Students"> (T358 R2: opens the import modal below) --}}
+                    <button type="button" class="btn btn-info btn-sm" title="Import Students" data-bs-toggle="modal" data-bs-target="#studentImportModal">
                         <i class="bx bx-import"></i> <span class="d-none d-sm-inline">Import</span>
-                    </a>
+                    </button>
                     @endcan
 
                     {{-- Export Excel Button: JS current filters URL mein attach karke navigate karega --}}
@@ -233,6 +234,10 @@
         </div>
     </div>
 </div>
+
+@can('access-student-import')
+@include('admin.students.partials.import_modal')
+@endcan
 
 @endsection
 

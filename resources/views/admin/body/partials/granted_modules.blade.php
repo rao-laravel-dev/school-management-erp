@@ -119,7 +119,7 @@
         <li class="{{ request()->routeIs('students.create') ? 'mm-active' : '' }}"><a href="{{ route('students.create') }}"><i class="bx bx-radio-circle"></i>Student Admission</a></li>
         @endif
         @if($show('student_import', 'access-student-import'))
-        <li class="{{ request()->routeIs('student_import.*') ? 'mm-active' : '' }}"><a href="{{ route('student_import.index') }}"><i class="bx bx-radio-circle"></i>Bulk Import</a></li>
+        <li class="{{ request()->routeIs('student_import.*') ? 'mm-active' : '' }}">{{-- old: route('student_import.index') (T358 R2: opens the import modal on the Students list) --}}<a href="{{ route('students.index', ['import' => 1]) }}"><i class="bx bx-radio-circle"></i>Bulk Import</a></li>
         @endif
         @if($show('student_promotion', 'access-student-promotion'))
         <li class="{{ request()->routeIs('student_promotion.*') ? 'mm-active' : '' }}"><a href="{{ route('student_promotion.index') }}"><i class="bx bx-radio-circle"></i>Student Promotion</a></li>
