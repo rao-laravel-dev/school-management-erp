@@ -451,6 +451,10 @@ class FeeVoucherService
         $school = SiteSetting::current();
         $logo   = $this->logoDataUri($school);
 
+        // T369: queries line (Site Settings phone / email) + bank logo strip once per billing setting (not per voucher)
+        $queries        = $this->queriesLine($school);
+        $logosBySetting = [];
+
         $items = [];
         foreach ($vouchers as $voucher) {
             $student    = $voucher->student;
@@ -470,6 +474,12 @@ class FeeVoucherService
 
             $setting = $settings->get($voucher->academic_year_id);
 
+            $logoKey = $setting ? $setting->id : 0;
+            if (!isset($logosBySetting[$logoKey])) {
+                $logosBySetting[$logoKey] = $this->voucherLogos($setting);
+            }
+            $validityDays = $setting ? (int) $setting->voucher_validity_days : 0;
+
             $items[] = [
                 'voucher'      => $voucher,
                 'student'      => $student,
@@ -486,10 +496,108 @@ class FeeVoucherService
                 'onebill'      => $setting && $setting->onebill_enabled ? $setting : null,
                 'words'        => $this->amountInWords((float) $voucher->amount_before_due),
                 'wordsAfter'   => $this->amountInWords((float) $voucher->amount_after_due),
+                // T369: voucher PDF redesign
+                'logos'          => $logosBySetting[$logoKey],
+                'paymentMethods' => $setting ? $setting->voucher_payment_methods : null,
+                'validityDate'   => $validityDays > 0 ? $voucher->due_date->copy()->addDays($validityDays) : null,
+                'overdue'        => $voucher->status === 'unpaid' && $voucher->due_date->lt(today()),
+                'numbers'        => $this->voucherNumbers($voucher),
+                'consumerLabel'  => $setting && $setting->onebill_enabled && $setting->voucher_consumer_enabled && $setting->voucher_consumer_label ? $setting->voucher_consumer_label : null,
+                'lineCount'      => $heads->count() + ($heads->sum('discount') > 0 ? 1 : 0) + ($heads->sum('paid_amount') > 0 ? 1 : 0) + ($voucher->arrears > 0 ? 1 : 0),
             ];
         }
 
-        return ['items' => $items, 'school' => $school, 'logo' => $logo];
+        // return ['items' => $items, 'school' => $school, 'logo' => $logo];
+        return ['items' => $items, 'school' => $school, 'logo' => $logo, 'queries' => $queries];
+    }
+
+    /**
+     * Numbers printed on the voucher (1Bill Invoice No + optional second consumer line).
+     * Today both come from consumer_no (voucher based, built in onebillNumber()); when the bank's real invoice number is stored
+     * in onebill_invoice_no (API / new format) it is printed as the invoice no and consumer_no stays the consumer no.
+     */
+    public function voucherNumbers(FeeVoucher $voucher): array
+    {
+        return [
+            'invoice'  => $voucher->onebill_invoice_no ?: $voucher->consumer_no,
+            'consumer' => $voucher->consumer_no,
+        ];
+    }
+
+    // "For queries ... contact the Fee Office at <phone> or <email>" from Site Settings; null when neither is set
+    private function queriesLine(SiteSetting $school): ?string
+    {
+        $phone = trim((string) $school->phone);
+        $email = trim((string) $school->email);
+
+        if ($phone === '' && $email === '') {
+            return null;
+        }
+
+        $line = 'For queries regarding the fee voucher, contact the Fee Office';
+        if ($phone !== '') {
+            $line .= ' at ' . $phone;
+        }
+        if ($email !== '') {
+            $line .= ($phone !== '' ? ' or email ' : ' at ') . $email;
+        }
+
+        return $line . '.';
+    }
+
+    private array $logoCache = [];
+
+    /**
+     * Bank / wallet logos of a billing setting for the Student Fee Slip: ONE row, every logo fits its cell
+     * (strip width / count, max height 8 mm), aspect ratio kept. Small PNG data URIs (dompdf decodes each once, webp is not
+     * re-converted per voucher); missing files are skipped.
+     */
+    private function voucherLogos(?BillingSetting $setting): array
+    {
+        $paths = [];
+        $files = $setting ? (array) $setting->voucher_logos : [];
+        foreach ($files as $file) {
+            $path = ImageService::path($file, 'billing');
+            if ($path) {
+                $paths[] = $path;
+            }
+        }
+
+        if (!$paths) {
+            return [];
+        }
+
+        // old: $maxW = (int) floor(700 / count($paths)) - 8; $maxH = 30; (about 8 mm)
+        $maxW = (int) floor(700 / count($paths)) - 4;   // strip is about 700 px wide inside the copy box, minimal cell padding
+        // old: $maxH = (int) min(45, floor($maxW / 2.5)); (12 mm); +10% = 50 px
+        $maxH = (int) min(50, floor($maxW / 2.5));      // 12 mm (45 px) at most; 10 logos still fit one row because height follows the cell width
+        $out  = [];
+
+        foreach ($paths as $path) {
+            if (!isset($this->logoCache[$path])) {
+                $size = @getimagesize($path);
+                if (!$size || $size[0] < 1 || $size[1] < 1) {
+                    continue;
+                }
+                $this->logoCache[$path] = [
+                    'src' => (new ImageManager(new Driver()))->read($path)->scaleDown(height: 120)->toPng()->toDataUri(),
+                    'w'   => $size[0],
+                    'h'   => $size[1],
+                ];
+            }
+
+            $c     = $this->logoCache[$path];
+            $scale = min($maxW / $c['w'], $maxH / $c['h']);
+            // 's' = smaller sizes (75% / 50% of the height) used by the tighter density steps of a crowded voucher
+            $sizes = [];
+            foreach ([1, 0.75, 0.5] as $f) {
+                $sc      = min($maxW / $c['w'], ($maxH * $f) / $c['h']);
+                $sizes[] = ['w' => max(1, (int) floor($c['w'] * $sc)), 'h' => max(1, (int) floor($c['h'] * $sc))];
+            }
+            $out[] = ['src' => $c['src'], 'w' => max(1, (int) floor($c['w'] * $scale)), 'h' => max(1, (int) floor($c['h'] * $scale)), 's' => $sizes];
+        }
+
+        return $out;
     }
 
     // Site Settings logo as a small PNG data URI for dompdf (webp converted with GD, max 300px wide); null when not set / missing
