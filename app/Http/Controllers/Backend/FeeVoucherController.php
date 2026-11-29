@@ -469,27 +469,6 @@ class FeeVoucherController extends Controller
     }
     // End Method
 
-    // "Print selected": ticked rows (POST, so 200 ids do not hit the URL length limit); cancelled ones are left out
-    public function printSelected(Request $request)
-    {
-        $request->validate([
-            'ids'   => ['required', 'array', 'max:' . self::PRINT_LIMIT],
-            'ids.*' => ['integer', 'distinct'],
-        ]);
-
-        $vouchers = FeeVoucher::whereIn('id', $request->ids)
-            ->where('status', '!=', 'cancelled')
-            ->whereHas('student')
-            ->orderBy('period')
-            ->orderBy('voucher_no')
-            ->get();
-
-        abort_if($vouchers->isEmpty(), 404);
-
-        return app(FeeVoucherService::class)->pdf($vouchers)->stream('fee-vouchers.pdf');
-    }
-    // End Method
-
     // One normalized filter array for page and print (year defaults to the current session, status to unpaid)
     // $search = DataTables search box text (data()); printList() passes its own q value, the page itself starts without search
     private function listFilters(FeeVoucherFilterRequest $request, string $search = ''): array

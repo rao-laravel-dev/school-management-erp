@@ -406,7 +406,6 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/sections/{classId}', 'getSections')->whereNumber('classId')->name('sections');
             Route::middleware(['can:manage-fee-vouchers'])->group(function () {
                 Route::get('/print', 'printList')->name('print_list');
-                Route::post('/print-selected', 'printSelected')->name('print_selected');
             });
         });
     });
