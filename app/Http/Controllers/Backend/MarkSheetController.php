@@ -43,7 +43,9 @@ class MarkSheetController extends Controller
             $subjects = ClassSubject::with('subject')
                 ->where('class_id', $selectedClassId)
                 ->get()
-                ->map(fn($cs) => ['id' => $cs->subject_id, 'name' => $cs->subject->name ?? 'N/A']);
+                ->map(fn($cs) => ['id' => $cs->subject_id, 'name' => $cs->subject->name ?? 'N/A'])
+                ->unique('id') // multi-group subject sirf ek dafa
+                ->values();
         }
 
         if ($selectedExamId && $selectedClassId && $selectedSectionId && $selectedSubjectId) {
@@ -137,7 +139,9 @@ class MarkSheetController extends Controller
         $subjects = ClassSubject::with('subject')
             ->where('class_id', $classId)
             ->get()
-            ->map(fn($cs) => ['id' => $cs->subject_id, 'name' => $cs->subject->name ?? 'N/A']);
+            ->map(fn($cs) => ['id' => $cs->subject_id, 'name' => $cs->subject->name ?? 'N/A'])
+            ->unique('id') // multi-group subject sirf ek dafa
+            ->values();
 
         return response()->json($subjects);
     }

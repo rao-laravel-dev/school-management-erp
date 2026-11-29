@@ -66,6 +66,7 @@ class LessonController extends Controller
             ->get()
             ->pluck('subject')
             ->filter()
+            ->unique('id') // multi-group subject sirf ek dafa
             ->values();
 
         return response()->json($subjects);

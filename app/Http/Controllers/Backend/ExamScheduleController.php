@@ -44,7 +44,7 @@ class ExamScheduleController extends Controller
     public function getSubjectsByClass($classId, Request $request)
     {
         $class = SchoolClass::findOrFail($classId);
-        $subjects = $class->subjects()->get(); // pivot: full_marks, pass_marks
+        $subjects = $class->subjects()->get()->unique('id')->values(); // multi-group subject sirf ek dafa; pivot: full_marks, pass_marks
 
         if ($request->exam_id) {
             $scheduledQuery = ExamSchedule::where('exam_id', $request->exam_id)

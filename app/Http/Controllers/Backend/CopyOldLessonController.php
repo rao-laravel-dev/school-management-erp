@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AcademicYear;
 use App\Models\Lesson;
 use App\Models\SchoolClass;
+use App\Models\Subject;
 use App\Models\Topic;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -15,7 +16,7 @@ class CopyOldLessonController extends Controller
     public function index()
     {
         $academicYears = AcademicYear::orderByDesc('id')->get(['id', 'name']);
-        $classes = SchoolClass::where('status', 1)->orderBy('name')->get(['id', 'name']);
+        $classes = SchoolClass::where('status', 1)->orderBy('numeric_name')->get(['id', 'name']);
 
         return view('admin.copy_old_lesson.index', compact('academicYears', 'classes'));
     }
@@ -35,10 +36,11 @@ class CopyOldLessonController extends Controller
 
     public function getSubjects($classId)
     {
-        $subjects = DB::table('class_subject')
-            ->join('subjects', 'subjects.id', '=', 'class_subject.subject_id')
+        // Subject model: name accessor (ucwords) lagta hai; distinct = multi-group subject ek dafa
+        $subjects = Subject::join('class_subject', 'class_subject.subject_id', '=', 'subjects.id')
             ->where('class_subject.class_id', $classId)
             ->select('subjects.id', 'subjects.name')
+            ->distinct()
             ->orderBy('subjects.name')
             ->get();
 
@@ -68,7 +70,7 @@ class CopyOldLessonController extends Controller
         }
 
         $academicYears = AcademicYear::orderByDesc('id')->get(['id', 'name']);
-        $classes = SchoolClass::where('status', 1)->orderBy('name')->get(['id', 'name']);
+        $classes = SchoolClass::where('status', 1)->orderBy('numeric_name')->get(['id', 'name']);
 
         $html = view('admin.copy_old_lesson.result_partial', compact('lessons', 'academicYears', 'classes'))->render();
 

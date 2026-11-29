@@ -276,6 +276,7 @@
             }, function(subjects) {
                 let options = `<option value="${currentSubjectId}" selected>${currentSubjectName}</option>`;
                 $.each(subjects, function(i, subject) {
+                    if (subject.id == currentSubjectId) { return; } // current subject upar already selected hai
                     options += `<option value="${subject.id}">${subject.name}</option>`;
                 });
                 $('#edit_subject_id').html(options);
