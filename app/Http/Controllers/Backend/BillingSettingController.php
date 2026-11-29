@@ -11,6 +11,7 @@ use App\Models\FeeVoucher;
 use App\Models\StudentCategory;
 use App\Services\BillingService;
 use App\Services\FeeVoucherService;
+use App\Services\ImageService;
 use App\Services\SalarySlipService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -49,6 +50,15 @@ class BillingSettingController extends Controller
                 'salary_generate_day' => 1,
                 'late_fee_amount'     => 0,
             ]);
+
+            // Voucher PDF settings (logos, payment methods, validity, 2nd consumer line) start from the latest saved year
+            $latest = BillingSetting::latest('id')->first();
+            if ($latest) {
+                $billingSetting->fill($latest->only([
+                    'voucher_payment_methods', 'voucher_logos', 'voucher_validity_days',
+                    'voucher_consumer_enabled', 'voucher_consumer_label',
+                ]));
+            }
         }
 
         $categories   = StudentCategory::where('status', 1)->orderBy('name')->get();
@@ -81,13 +91,22 @@ class BillingSettingController extends Controller
     }
 
     // public function update(BillingSettingRequest $request)
-    public function update(BillingSettingRequest $request, FeeVoucherService $vouchers)
+    // old: public function update(BillingSettingRequest $request, FeeVoucherService $vouchers)
+    public function update(BillingSettingRequest $request, FeeVoucherService $vouchers, ImageService $images)
     {
         $data = $request->validated();
 
         $data['auto_fees']   = $request->boolean('auto_fees');
         $data['auto_salary'] = $request->boolean('auto_salary');
         $data['onebill_enabled'] = $request->boolean('onebill_enabled');
+        $data['voucher_consumer_enabled'] = $request->boolean('voucher_consumer_enabled');
+        // Label only matters while the second consumer line is on
+        if (!$data['voucher_consumer_enabled'] && empty($data['voucher_consumer_label'])) {
+            $data['voucher_consumer_label'] = null;
+        }
+
+        // Voucher logos: files / remove list never go through fill()
+        unset($data['voucher_logos'], $data['remove_voucher_logos']);
 
         // Secrets fill() se bahar: blank = purani value rakho (khali string NULL ban kar mita deti)
         $secrets = [];
@@ -108,6 +127,16 @@ class BillingSettingController extends Controller
 
         $billingSetting = BillingSetting::firstOrNew(['academic_year_id' => $data['academic_year_id']]);
         $billingSetting->fill($data);
+
+        // Voucher logos: keep the existing ones minus the ticked removals, add new uploads (webp, max 10 in total, checked in the request)
+        $currentLogos = (array) $billingSetting->voucher_logos;
+        $removedLogos = array_values(array_intersect($currentLogos, (array) $request->input('remove_voucher_logos', [])));
+        $newLogos     = array_values(array_diff($currentLogos, $removedLogos));
+        foreach ((array) $request->file('voucher_logos', []) as $file) {
+            $newLogos[] = $images->upload($file, 'billing', 400, 160, 85);
+        }
+        $billingSetting->voucher_logos = $newLogos ?: null;
+
         foreach ($secrets as $field => $value) {
             $billingSetting->replaceCredential($field, $value);
         }
@@ -130,6 +159,14 @@ class BillingSettingController extends Controller
                 $vouchers->refreshUnpaid(FeeVoucher::where('status', 'unpaid')->distinct()->pluck('student_id')->all());
             }
         });
+
+        // Removed logo files: delete only when no other year row still lists the file
+        foreach ($removedLogos as $logo) {
+            $stillUsed = BillingSetting::where('id', '!=', $billingSetting->id)->where('voucher_logos', 'like', '%' . $logo . '%')->exists();
+            if (!$stillUsed) {
+                $images->delete($logo, 'billing');
+            }
+        }
 
         return redirect()->route('billing_settings.index', ['academic_year_id' => $billingSetting->academic_year_id])
             ->with('success', 'Billing settings saved successfully.');

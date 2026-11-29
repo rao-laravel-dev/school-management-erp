@@ -36,7 +36,7 @@
                 @if(!$academicYear)
                 <div class="alert alert-warning mb-0">No academic year found. Please add one first.</div>
                 @else
-                <form action="{{ route('billing_settings.update') }}" method="POST" id="billingSettingForm" novalidate>
+                <form action="{{ route('billing_settings.update') }}" method="POST" id="billingSettingForm" enctype="multipart/form-data" novalidate>
                     @csrf
                     <input type="hidden" name="academic_year_id" value="{{ $academicYear->id }}">
 
@@ -155,6 +155,55 @@
                             @enderror
                         </div>
                     </div>
+                    <div class="row mb-3">
+                        <div class="col-12 col-md-8 mb-3 mb-md-0">
+                            <label class="form-label" for="voucher_payment_methods">Payment Methods</label>
+                            <textarea name="voucher_payment_methods" id="voucher_payment_methods" rows="4" maxlength="1000"
+                                class="form-control form-control-sm @error('voucher_payment_methods') is-invalid @enderror">{{ old('voucher_payment_methods', $billingSetting->voucher_payment_methods) }}</textarea>
+                            @error('voucher_payment_methods')
+                            <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
+                            <div class="billing-setting-help">Printed on the Student Fee Slip, one instruction per line.</div>
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <label class="form-label" for="voucher_validity_days">Validity Days</label>
+                            <input type="number" name="voucher_validity_days" id="voucher_validity_days" min="0" max="60"
+                                class="form-control form-control-sm @error('voucher_validity_days') is-invalid @enderror"
+                                value="{{ old('voucher_validity_days', $billingSetting->voucher_validity_days) }}">
+                            @error('voucher_validity_days')
+                            <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
+                            <div class="billing-setting-help">Validity Date = Due Date + these days. Empty or 0 = not printed.</div>
+                        </div>
+                    </div>
+                    <div class="row mb-3">
+                        <div class="col-12">
+                            <label class="form-label">Voucher Logos</label>
+                            @php $voucherLogos = (array) old('voucher_logos_kept', $billingSetting->voucher_logos); @endphp
+                            @if($voucherLogos)
+                            <div class="d-flex flex-wrap gap-3 mb-2">
+                                @foreach($voucherLogos as $logoFile)
+                                <div class="text-center border rounded p-2">
+                                    <img src="{{ \App\Services\ImageService::url($logoFile, 'billing', asset('uploads/no_image.jpg')) }}" alt="" style="height: 40px; max-width: 110px; object-fit: contain;">
+                                    <div class="form-check d-flex justify-content-center gap-1 mt-1">
+                                        <input class="form-check-input" type="checkbox" name="remove_voucher_logos[]" value="{{ $logoFile }}" id="removeLogo{{ $loop->index }}">
+                                        <label class="form-check-label small" for="removeLogo{{ $loop->index }}">Remove</label>
+                                    </div>
+                                </div>
+                                @endforeach
+                            </div>
+                            @endif
+                            <input type="file" name="voucher_logos[]" id="voucher_logos" multiple accept="image/jpeg,image/png,image/webp"
+                                class="form-control form-control-sm @error('voucher_logos') is-invalid @enderror @error('voucher_logos.*') is-invalid @enderror">
+                            @error('voucher_logos')
+                            <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
+                            @error('voucher_logos.*')
+                            <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
+                            <div class="billing-setting-help">Bank / wallet logos for the Student Fee Slip. JPG, PNG or WEBP, 2 MB each, 10 logos at most (saved as WEBP).</div>
+                        </div>
+                    </div>
 
                     <h6 class="text-primary mb-3">1Bill</h6>
                     <div class="row mb-3">
@@ -184,6 +233,21 @@
                             @error('onebill_biller_code')
                             <div class="invalid-feedback">{{ $message }}</div>
                             @enderror
+                        </div>
+                        <div class="col-12 col-md-6 mb-3">
+                            <div class="form-check form-switch mb-2">
+                                <input class="form-check-input" type="checkbox" role="switch" id="billingSettingConsumer"
+                                    name="voucher_consumer_enabled" value="1" {{ old('voucher_consumer_enabled', $billingSetting->voucher_consumer_enabled) ? 'checked' : '' }}>
+                                <label class="form-check-label" for="billingSettingConsumer">Show second consumer no line</label>
+                            </div>
+                            <label class="form-label" for="voucher_consumer_label">Consumer No Label</label>
+                            <input type="text" name="voucher_consumer_label" id="voucher_consumer_label" maxlength="60"
+                                class="form-control form-control-sm @error('voucher_consumer_label') is-invalid @enderror"
+                                value="{{ old('voucher_consumer_label', $billingSetting->voucher_consumer_label) }}">
+                            @error('voucher_consumer_label')
+                            <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
+                            <div class="billing-setting-help">Printed under the 1Bill number on the voucher (only while 1Bill is enabled).</div>
                         </div>
                         @foreach(['onebill_username' => 'Username', 'onebill_password' => 'Password', 'onebill_api_key' => 'API Key'] as $secretField => $secretLabel)
                         <div class="col-12 col-md-4 mb-3 mb-md-0">

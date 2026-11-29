@@ -26,6 +26,12 @@ return new class extends Migration
             $table->decimal('late_fee_amount', 10, 2)->default(0); // 0 = late fee nahi
             $table->foreignId('voucher_bank_account_id')->nullable()->constrained('bank_accounts')->nullOnDelete(); // null = 2 copies
             $table->text('voucher_note')->nullable();
+            // Voucher PDF redesign
+            $table->text('voucher_payment_methods')->nullable();             // Payment Methods block (Student Fee Slip)
+            $table->json('voucher_logos')->nullable();                       // bank/wallet logo filenames in public/uploads/billing
+            $table->unsignedTinyInteger('voucher_validity_days')->nullable(); // validity date = due date + N days (NULL/0 = hidden)
+            $table->boolean('voucher_consumer_enabled')->default(false);     // 2nd consumer no line under the 1Bill no
+            $table->string('voucher_consumer_label', 60)->nullable();
             $table->foreignId('scholarship_category_id')->nullable()->constrained('student_categories')->nullOnDelete();
             // 1Bill (sirf storage; credentials model mein encrypted cast)
             $table->boolean('onebill_enabled')->default(false);
