@@ -194,11 +194,6 @@
                             <option value="passed_out">Passed Out</option>
                         </select>
                     </div>
-                    <div class="col-md-3 mt-2">
-                        <label class="form-label">Search</label>
-                        <input type="text" id="filter-keyword" class="form-control form-control-sm"
-                            placeholder="Name, Admission No...">
-                    </div>
                 </div>
 
                 <div class="table-responsive">
@@ -307,8 +302,7 @@
                 class_id: $('#filter-class').val(),
                 section_id: $('#filter-section').val(),
                 group_id: $('#filter-group').val(),
-                status: $('#filter-status').val(),
-                keyword: $('#filter-keyword').val() // 👈 naya field
+                status: $('#filter-status').val()
             };
 
             $.ajax({
@@ -325,7 +319,7 @@
                         // Empty result par colspan row DataTables ko tod deta hai; empty tbody do, DataTables khud "No data" dikhayega
                         $('#student-table-body').html(res.count > 0 ? res.html : '');
 
-                        $('#example').DataTable({
+                        let studentsTable = $('#example').DataTable({
                             "paging": true,
                             "ordering": true,
                             "info": true,
@@ -334,6 +328,12 @@
                                 "targets": [0, 1, 8, 9]
                             }]
                         });
+
+                        // ?keyword= link: apply it to the DataTables search box once, right after the first init
+                        if (headerKeyword) {
+                            studentsTable.search(headerKeyword).draw();
+                            headerKeyword = '';
+                        }
 
                         $('#directory-badge').text('Records: ' + res.count);
                         updateBulkApprove(); // T358 R3: rows were re-drawn, nothing ticked
@@ -351,8 +351,7 @@
                 class_id: $('#filter-class').val(),
                 section_id: $('#filter-section').val(),
                 group_id: $('#filter-group').val(),
-                status: $('#filter-status').val(),
-                keyword: $('#filter-keyword').val()
+                status: $('#filter-status').val()
             });
         }
 
@@ -364,20 +363,13 @@
             window.location.href = "{{ route('students.export_pdf') }}?" + buildFilterQuery();
         });
 
-        // --- NAYA: KEYWORD SEARCH INPUT PAR DEBOUNCE (500ms) ---
-        let searchTimer;
-        $('#filter-keyword').on('keyup', function() {
-            clearTimeout(searchTimer);
-            searchTimer = setTimeout(function() {
-                fetchStudents();
-            }, 500);
-        });
-
-        // Header search link (?keyword=<admission no>): prefill the keyword filter and load the filtered list
+        // Header search link (?keyword=<admission no>): the table is loaded once, then the keyword goes into the DataTables search box (see fetchStudents)
         let headerKeyword = new URLSearchParams(window.location.search).get('keyword');
         if (headerKeyword) {
-            $('#filter-keyword').val(headerKeyword);
             $('#filter-status').val(''); // T356: a searched person may be Pending / School Left, so search in All
+            fetchStudents();
+        } else {
+            // First load: server-rendered rows had no DataTable (controls missing); fetchStudents() inits it with the current filters (Status = Active)
             fetchStudents();
         }
 
