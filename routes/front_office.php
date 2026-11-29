@@ -7,6 +7,7 @@ use App\Http\Controllers\Backend\BookController;
 use App\Http\Controllers\Backend\BookIssueController;
 use App\Http\Controllers\Backend\CertificateController; // NEW 20-11-26
 use App\Http\Controllers\Backend\ClassTimetableController;
+use App\Http\Controllers\Backend\ConcessionController; // NEW 29-11-26
 use App\Http\Controllers\Backend\CopyOldLessonController;
 use App\Http\Controllers\Backend\DiscountPolicyController;
 use App\Http\Controllers\Backend\ExamController;
@@ -407,6 +408,18 @@ Route::middleware(['auth'])->group(function () {
             Route::middleware(['can:manage-fee-vouchers'])->group(function () {
                 Route::get('/print', 'printList')->name('print_list');
             });
+        });
+    });
+
+    // ==========================================
+    // CONCESSIONS (read-only report: who has a discount + how much was given)
+    // ==========================================
+    Route::prefix('concessions')->name('concessions.')->middleware(['can:access-concessions'])->group(function () { // NEW 29-11-26
+        Route::controller(ConcessionController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/data', 'data')->name('data');                                           // DataTables server-side source
+            Route::get('/sections/{classId}', 'getSections')->whereNumber('classId')->name('sections');
+            Route::get('/print', 'print')->name('print'); // NEW 29-11-26
         });
     });
 

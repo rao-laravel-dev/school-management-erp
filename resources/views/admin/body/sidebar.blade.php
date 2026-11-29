@@ -442,8 +442,8 @@
         {{-- Purana outer @if (Fee Collect / Fee Reports / Bank Accounts ki permission shamil nahi thi):
         @if(auth()->user()->can('access-fee-types') || auth()->user()->can('access-fee-structures') || auth()->user()->can('access-discount-policies') || auth()->user()->can('access-fine-policies') || auth()->user()->can('access-billing-settings') || auth()->user()->can('access-fee-assignments') || auth()->user()->can('access-expense-categories') || auth()->user()->can('access-expenses'))
         --}}
-        @if(auth()->user()->can('access-fee-types') || auth()->user()->can('access-fee-structures') || auth()->user()->can('access-fee-collections') || auth()->user()->can('access-student-ledger') || auth()->user()->can('access-fee-defaulters') || auth()->user()->can('access-fee-vouchers') || auth()->user()->can('manage-fee-collections') || auth()->user()->can('access-bank-accounts') || auth()->user()->can('access-discount-policies') || auth()->user()->can('access-fine-policies') || auth()->user()->can('access-billing-settings') || auth()->user()->can('access-fee-assignments') || auth()->user()->can('access-expense-categories') || auth()->user()->can('access-expenses'))
-        @php $open = request()->routeIs('fee_types.*', 'fee_structure.*', 'fee_assignments.*', 'fees.*', 'student_ledger.*', 'fee_defaulters.*', 'fee_vouchers.*', 'bank_accounts.*', 'discount_policies.*', 'fine_policies.*', 'billing_settings.*', 'expense_categories.*', 'expenses.*'); @endphp
+        @if(auth()->user()->can('access-fee-types') || auth()->user()->can('access-fee-structures') || auth()->user()->can('access-fee-collections') || auth()->user()->can('access-student-ledger') || auth()->user()->can('access-fee-defaulters') || auth()->user()->can('access-fee-vouchers') || auth()->user()->can('access-concessions') || auth()->user()->can('manage-fee-collections') || auth()->user()->can('access-bank-accounts') || auth()->user()->can('access-discount-policies') || auth()->user()->can('access-fine-policies') || auth()->user()->can('access-billing-settings') || auth()->user()->can('access-fee-assignments') || auth()->user()->can('access-expense-categories') || auth()->user()->can('access-expenses'))
+        @php $open = request()->routeIs('fee_types.*', 'fee_structure.*', 'fee_assignments.*', 'fees.*', 'student_ledger.*', 'fee_defaulters.*', 'fee_vouchers.*', 'concessions.*', 'bank_accounts.*', 'discount_policies.*', 'fine_policies.*', 'billing_settings.*', 'expense_categories.*', 'expenses.*'); @endphp
         <li class="{{ $open ? 'mm-active' : '' }}">
             <a href="javascript:;" class="has-arrow">
                 <div class="parent-icon"><i class="bx bx-money"></i></div>
@@ -479,6 +479,9 @@
                 @endcan
                 @can('access-fee-vouchers')
                 <li class="{{ request()->routeIs('fee_vouchers.*') ? 'mm-active' : '' }}"><a href="{{ route('fee_vouchers.index') }}"><i class='bx bx-radio-circle'></i>Fee Vouchers</a></li>
+                @endcan
+                @can('access-concessions')
+                <li class="{{ request()->routeIs('concessions.*') ? 'mm-active' : '' }}"><a href="{{ route('concessions.index') }}"><i class='bx bx-radio-circle'></i>Concessions</a></li>
                 @endcan
                 @can('access-fee-assignments')
                 <li class="{{ request()->routeIs('fee_assignments.*') ? 'mm-active' : '' }}"><a href="{{ route('fee_assignments.index') }}"><i class='bx bx-radio-circle'></i>Assign Fee</a></li>

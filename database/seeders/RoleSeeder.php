@@ -116,6 +116,7 @@ class RoleSeeder extends Seeder
             'access-student-ledger',        // student_ledger.* (read-only fee statement)
             'access-fee-defaulters',        // fee_defaulters.* (overdue fees report)
             'access-fee-vouchers',          // fee_vouchers.* (vouchers list + print these)
+            'access-concessions',           // concessions.* (discounts report)
             'manage-fee-collections',
             'manage-fee-due-dates',
             'manage-fee-vouchers',
@@ -271,6 +272,7 @@ class RoleSeeder extends Seeder
             'access-student-ledger',        // student_ledger.* (read-only fee statement)
             'access-fee-defaulters',        // fee_defaulters.* (overdue fees report)
             'access-fee-vouchers',          // fee_vouchers.* (vouchers list + print these)
+            'access-concessions',           // concessions.* (discounts report)
             'access-fee-types',
             'access-bank-accounts',
             'access-expense-categories',
