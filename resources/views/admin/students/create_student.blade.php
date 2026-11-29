@@ -172,12 +172,12 @@
                                     @error('measurement_date') <div class="invalid-feedback d-block">{{ $message }}</div> @enderror
                                 </div>
 
-                                <div class="col-md-3">
+                                <div class="col-md-3" id="groupWrapper" style="display:none;">
                                     <label class="form-label" for="group_id">Group / Stream <span id="groupAsterisk" class="text-danger d-none">*</span></label>
                                     <select name="group_id" id="group_id" class="form-select form-select-sm @error('group_id') is-invalid @enderror">
                                         <option value="">-- Select Group --</option>
                                         @foreach($groups as $group)
-                                        <option value="{{ $group->id }}" {{ old('group_id') == $group->id ? 'selected' : '' }}>{{ $group->name }}</option>
+                                        <option value="{{ $group->id }}" data-group-id="{{ $group->id }}" {{ old('group_id') == $group->id ? 'selected' : '' }}>{{ $group->name }}</option>
                                         @endforeach
                                     </select>
                                     @error('group_id') <div class="invalid-feedback d-block">{{ $message }}</div> @enderror
@@ -511,6 +511,41 @@ $validationErrorsJson = json_encode($errors->all());
             }
         }
 
+        // T372: class_id => [group ids]; Group dropdown sirf grouped class par, sirf us class ke groups ke saath
+        const classGroups = @json($classGroups);
+        function applyGroupField(classId, clearValue) {
+            let ids = (classId && classGroups[classId]) ? classGroups[classId] : [];
+            if (ids.length === 0) {
+                $('#groupWrapper').hide();
+                $('#group_id').val('');
+                $('#groupAsterisk').addClass('d-none');
+                return;
+            }
+            $('#group_id option').each(function() {
+                let gid = $(this).val();
+                if (gid === '') return;
+                let allowed = ids.indexOf(parseInt(gid, 10)) !== -1;
+                $(this).prop('hidden', !allowed).prop('disabled', !allowed);
+            });
+            if (clearValue) {
+                $('#group_id').val('');
+            }
+            $('#groupWrapper').show();
+            $('#groupAsterisk').removeClass('d-none');
+        }
+        applyGroupField($('#class_id').val(), false);
+
+        // T372: section ka default group ho to Group set + read-only (disabled); default nahi = pehle jaisa editable.
+        // Disabled select ki .val() milti hai (identifier AJAX theek), submit se pehle re-enable hota hai (section 9)
+        function applySectionDefaultGroup() {
+            let dg = $('#section_id option:selected').attr('data-group');
+            if (dg && $('#groupWrapper').is(':visible') && $('#group_id option[value="' + dg + '"]').length) {
+                $('#group_id').val(String(dg)).prop('disabled', true);
+            } else {
+                $('#group_id').prop('disabled', false);
+            }
+        }
+
         // --- 2. DYNAMIC CLASS AND SECTIONS PIPELINE ---
         $('#class_id').on('change', function() {
             var classId = $(this).val();
@@ -523,12 +558,9 @@ $validationErrorsJson = json_encode($errors->all());
             $('#roll_number').val('Auto Generating...');
             hideFeeCard();
 
-            var classText = $(this).find('option:selected').text().trim().toLowerCase();
-            if (classText.includes('9') || classText.includes('10') || classText.includes('matric') || classText.includes('eleven') || classText.includes('twelve')) {
-                $('#groupAsterisk').removeClass('d-none');
-            } else {
-                $('#groupAsterisk').addClass('d-none');
-            }
+            // T372: Group sirf us class par jis ke class_subject mein groups hon (purana class-name text check hata diya)
+            applyGroupField(classId, true);
+            $('#group_id').prop('disabled', false); // T372: naya class = section list khali, lock hat jaye (section chunne par dobara lagega)
 
             if (!classId) {
                 $('#roll_number').val('');
@@ -542,7 +574,7 @@ $validationErrorsJson = json_encode($errors->all());
                 success: function(response) {
                     if (response.status === 'success' && response.data.length > 0) {
                         $.each(response.data, function(key, value) {
-                            sectionDropdown.append('<option value="' + value.id + '">' + value.name + '</option>');
+                            sectionDropdown.append('<option value="' + value.id + '" data-group="' + (value.group_id || '') + '">' + value.name + '</option>');
                         });
                     } else {
                         $('#roll_number').val('');
@@ -553,6 +585,15 @@ $validationErrorsJson = json_encode($errors->all());
                     toastr.error("Critical architecture breakdown loading sections.", "Pipeline Error");
                 }
             });
+        });
+
+        // T372: section badalne par us section ka default group set + lock; default na ho to group khali, editable
+        $('#section_id').on('change', function() {
+            let dg = $(this).find('option:selected').data('group');
+            if ($('#groupWrapper').is(':visible')) {
+                $('#group_id').val(dg ? String(dg) : '');
+            }
+            applySectionDefaultGroup();
         });
 
         // --- 3. LIVE ACADEMIC IDENTIFIERS & FEE ENGINE ---
@@ -917,7 +958,7 @@ $validationErrorsJson = json_encode($errors->all());
         $('#studentAdmissionForm').on('submit', function(e) {
             e.preventDefault();
 
-            $('#father_photo, #mother_photo, #guardian_photo, #father_cnic_front, #father_cnic_back, #mother_cnic_front, #mother_cnic_back, .g-check, #admission_no, #roll_number, #guardian_name, #guardian_phone, #guardian_relation')
+            $('#father_photo, #mother_photo, #guardian_photo, #father_cnic_front, #father_cnic_back, #mother_cnic_front, #mother_cnic_back, #group_id, .g-check, #admission_no, #roll_number, #guardian_name, #guardian_phone, #guardian_relation')
                 .prop('disabled', false)
                 .prop('readonly', false);
 

@@ -152,6 +152,7 @@ class StudentController extends Controller
         }
 
         $groups = Group::where('status', 1)->orderBy('name', 'ASC')->get();
+        $classGroups = $this->classGroupMap(); // T372: class_id => [group ids] (Group dropdown sirf grouped class par)
 
         // 👇 fix: 'category' column ab exist nahi karta, 'policy_type' se order karo
         $discountPolicies = DiscountPolicy::with('category')->where('status', 1)->orderBy('policy_type')->get();
@@ -167,6 +168,7 @@ class StudentController extends Controller
             'classes',
             'sections',
             'groups',
+            'classGroups',
             'selected_class',
             'discountPolicies',
             'categories',   // 👈 naya
@@ -175,6 +177,31 @@ class StudentController extends Controller
         ));
     }
 // End Method
+
+    // T372: class_id => [group ids] (class_subject se), create/edit form ka Group dropdown isi se show/hide hota hai
+    private function classGroupMap(): array
+    {
+        return SchoolClass::groupedClassMap(); // sirf 2+ groups wali classes (single-group class = no Group field)
+    }
+
+    // T372: class mein groups nahi = group null; groups hain aur form se khali = section ka default group
+    private function resolveStudentGroup($classId, $sectionId, $groupId)
+    {
+        $classGroupIds = SchoolClass::classGroupIds($classId);
+        if (empty($classGroupIds)) {
+            return null;
+        }
+        // T372: section ka default group ho to wohi (form lock + tampering se bachao, posted group ignore)
+        $defaultGroupId = SchoolClass::sectionDefaultGroupId($classId, $sectionId);
+        if ($defaultGroupId) {
+            return $defaultGroupId;
+        }
+        if (empty($groupId)) {
+            return null;
+        }
+
+        return $groupId;
+    }
 
     /**
      * 4. DEPENDENCY FETCH: Dynamic Section Population Matrix (AJAX)
@@ -196,6 +223,10 @@ class StudentController extends Controller
                 ->where('status', 1)
                 ->orderBy('name', 'ASC')
                 ->get(['id', 'name']);
+
+            // T372: section ka default group (school_class_section.group_id), form isi se Group auto-fill karta hai
+            $sectionGroups = DB::table('school_class_section')->where('school_class_id', $class_id)->pluck('group_id', 'section_id');
+            $sections->each(fn($s) => $s->setAttribute('group_id', $sectionGroups[$s->id] ?? null));
 
             return response()->json([
                 'status' => 'success',
@@ -465,7 +496,7 @@ class StudentController extends Controller
 
             $classId   = $request->class_id;
             $sectionId = $request->section_id;
-            $groupId   = $request->group_id;
+            $groupId   = $this->resolveStudentGroup($classId, $sectionId, $request->group_id); // T372
             $sessionName = trim($activeYear->name);
 
             $classModel = SchoolClass::find($classId);
@@ -939,11 +970,10 @@ class StudentController extends Controller
             $sections = DB::table('sections')
                 ->join('school_class_section', 'sections.id', '=', 'school_class_section.section_id')
                 ->where('school_class_section.school_class_id', $classId)
-                ->select('sections.id', 'sections.name')
+                ->select('sections.id', 'sections.name', 'school_class_section.group_id') // T372: group_id = section ka default group
                 ->get();
         }
-
-
+        $classGroups = $this->classGroupMap(); // T372
 
         // Read-only fee cards on edit (existing discounts + allocated fees); update does not touch them
         $discounts = StudentDiscount::with('discountPolicy.feeType')->where('student_id', $student->id)->get();
@@ -958,6 +988,7 @@ class StudentController extends Controller
             'classes',
             'sections',
             'groups',
+            'classGroups',
             'academic_years',
             'categories',
             'houses',
@@ -1054,6 +1085,7 @@ class StudentController extends Controller
             $classId   = $request->input('class_id', $currentEnrollment->class_id ?? null);
             $sectionId = $request->input('section_id', $currentEnrollment->section_id ?? null);
             $groupId   = $request->input('group_id', $currentEnrollment->group_id ?? null);
+            $groupId   = $this->resolveStudentGroup($classId, $sectionId, $groupId); // T372: grouped class = default, baqi class = null
 
             // Admission No permanent hai — edit par kabhi change nahi hota (request value trust nahi karte)
             $admission_no        = $student->admission_no;

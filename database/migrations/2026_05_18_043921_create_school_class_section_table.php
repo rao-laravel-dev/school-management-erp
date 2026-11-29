@@ -24,6 +24,9 @@ return new class extends Migration
                 ->constrained('sections')
                 ->onDelete('cascade');
 
+            // Section ka default subject group (9A Science, 9B Arts); Class 1-8 mein NULL. Student isi se group leta hai.
+            $table->foreignId('group_id')->nullable()->constrained('groups')->nullOnDelete();
+
             // Mapping status control (1 = Active mapping, 0 = Inactive mapping)
             $table->tinyInteger('status')->default(1);
             $table->timestamps();

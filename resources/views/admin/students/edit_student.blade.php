@@ -59,7 +59,7 @@
                                     <select name="section_id" id="section_id" class="form-select form-select-sm @error('section_id') is-invalid @enderror" autocomplete="off">
                                         <option value="">-- Select Section --</option>
                                         @foreach($sections as $section)
-                                        <option value="{{ $section->id }}" {{ old('section_id', $student->currentEnrollment->section_id ?? '') == $section->id ? 'selected' : '' }}>
+                                        <option value="{{ $section->id }}" data-group="{{ $section->group_id ?? '' }}" {{ old('section_id', $student->currentEnrollment->section_id ?? '') == $section->id ? 'selected' : '' }}>
                                             {{ $section->name }}
                                         </option>
                                         @endforeach
@@ -164,7 +164,7 @@
                                     @error('measurement_date') <div class="invalid-feedback d-block">{{ $message }}</div> @enderror
                                 </div>
 
-                                <div class="col-md-3">
+                                <div class="col-md-3" id="groupWrapper" style="display:none;">
                                     <label class="form-label" for="group_id">Group / Stream <span id="groupAsterisk" class="text-danger d-none">*</span></label>
                                     <select name="group_id" id="group_id" class="form-select form-select-sm @error('group_id') is-invalid @enderror">
                                         <option value="">-- Select Group --</option>
@@ -612,7 +612,8 @@
             let groupId = $("select[name='group_id']").val();
 
             // Placement original jaisi hai to originals wapas, AJAX nahi
-            if ((classId || '') === origClass && (sectionId || '') === origSection && (groupId || '') === origGroup) {
+            // T372: roll sirf class/section badalne par naya banta hai, group akela badle to roll wahi (isliye group yahan compare nahi)
+            if ((classId || '') === origClass && (sectionId || '') === origSection) {
                 $("#admission_no").val(origAdmissionNo);
                 $("#roll_number").val(origRollNo);
                 if (classId && sectionId) {
@@ -667,8 +668,9 @@
             $('#roll_number').val('Generating...').attr('placeholder', 'Automatic Allocation...'); 
             hideFeeCard();
 
-            var classText = $(this).find('option:selected').text().trim().toLowerCase();
-            toggleGroupAsterisk(classText);
+            // T372: class badalne par Group dropdown us class ke groups ke hisaab se (purana saved group clear)
+            applyGroupField(classId, true);
+            $('#group_id').prop('disabled', false); // T372: naya class = section list khali, lock hat jaye (section chunne par dobara lagega)
 
             if (!classId) {
                 $('#roll_number').val('');
@@ -685,7 +687,7 @@
                     if (response.status === 'success' && response.data.length > 0) {
                         $.each(response.data, function(key, value) {
                             // [.toUpperCase() Applied here for section names display fix]
-                            sectionDropdown.append('<option value="' + value.id + '">' + value.name.toUpperCase() + '</option>');
+                            sectionDropdown.append('<option value="' + value.id + '" data-group="' + (value.group_id || '') + '">' + value.name.toUpperCase() + '</option>');
                         });
                     } else {
                         toastr.warning("No active sections configuration detected for this class.", "Data Check");
@@ -697,13 +699,48 @@
             });
         });
 
-        function toggleGroupAsterisk(classText) {
-            if (classText.includes('9') || classText.includes('10') || classText.includes('matric') || classText.includes('eleven') || classText.includes('twelve')) {
-                $('#groupAsterisk').removeClass('d-none');
-            } else {
+        // T372: class_id => [group ids]; Group dropdown sirf grouped class par, sirf us class ke groups ke saath
+        const classGroups = @json($classGroups);
+        function applyGroupField(classId, clearValue) {
+            let ids = (classId && classGroups[classId]) ? classGroups[classId] : [];
+            if (ids.length === 0) {
+                $('#groupWrapper').hide();
+                $('#group_id').val('');
                 $('#groupAsterisk').addClass('d-none');
+                return;
+            }
+            $('#group_id option').each(function() {
+                let gid = $(this).val();
+                if (gid === '') return;
+                let allowed = ids.indexOf(parseInt(gid, 10)) !== -1;
+                $(this).prop('hidden', !allowed).prop('disabled', !allowed);
+            });
+            if (clearValue) {
+                $('#group_id').val('');
+            }
+            $('#groupWrapper').show();
+            $('#groupAsterisk').removeClass('d-none');
+        }
+
+        // T372: section ka default group ho to Group set + read-only (disabled); default nahi = pehle jaisa editable.
+        // Disabled select ki .val() milti hai; submit par sab disabled re-enable hote hain (section 6)
+        function applySectionDefaultGroup() {
+            let dg = $('#section_id option:selected').attr('data-group');
+            if (dg && $('#groupWrapper').is(':visible') && $('#group_id option[value="' + dg + '"]').length) {
+                $('#group_id').val(String(dg)).prop('disabled', true);
+            } else {
+                $('#group_id').prop('disabled', false);
             }
         }
+
+        // T372: section badalne par us section ka default group auto-fill + lock; default na ho to group khali, editable
+        $('#section_id').on('change', function() {
+            let dg = $(this).find('option:selected').data('group');
+            if ($('#groupWrapper').is(':visible')) {
+                $('#group_id').val(dg ? String(dg) : '');
+            }
+            applySectionDefaultGroup();
+        });
 
         // Listeners for manual changes across structural selects
         $(document).on('change', "select[name='section_id'], select[name='group_id']", function() {
@@ -939,7 +976,8 @@
         // Agar load par fields khali hain (jaise create form), tab engine chalega. 
         // Agar Roll No pehle se mojood hai database wala, to use safe rakha jayega.
         if($('#class_id').val()) {
-            toggleGroupAsterisk($('#class_id').find('option:selected').text().trim().toLowerCase());
+            applyGroupField($('#class_id').val(), false); // T372: saved group rehta hai, sirf wrapper show/hide
+            applySectionDefaultGroup(); // T372: section ka default ho to load par bhi lock (saved group alag ho to default dikhta hai)
         }
         
         // Edit page par load par engine kabhi nahi chalta — DB ke admission_no/roll_no hi rehte hain

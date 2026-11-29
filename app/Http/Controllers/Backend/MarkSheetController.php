@@ -83,9 +83,13 @@ class MarkSheetController extends Controller
                     }, function ($q) {
                         $q->where('enroll_status', 1); // exam ka saal nahi: purana behaviour
                     })
+                    ->forSubjectGroups($selectedClassId, $selectedSubjectId) // T372 R2: sirf us subject ke group ke students (group NULL wale badge ke saath)
                     ->whereHas('student') // soft-deleted student marks entry mein nahi
                     ->orderBy('roll_no')
                     ->get();
+
+                // T372 R2: grouped class (2+ groups) mein group NULL wale student par "No group" badge
+                $classGrouped = !empty(SchoolClass::classGroupIds($selectedClassId));
 
                 // Existing marks (if any already saved)
                 $existingMarks = MarkSheet::where('exam_id', $selectedExamId)
@@ -94,10 +98,11 @@ class MarkSheetController extends Controller
                     ->get()
                     ->keyBy('enrollment_id');
 
-                $students = $enrollments->map(function ($enrollment) use ($existingMarks) {
+                $students = $enrollments->map(function ($enrollment) use ($existingMarks, $classGrouped) {
                     return [
                         'enrollment_id' => $enrollment->id,
                         'roll_no' => $enrollment->roll_no,
+                        'no_group' => $classGrouped && !$enrollment->group_id,
                         'name' => trim(($enrollment->student->first_name ?? '') . ' ' . ($enrollment->student->last_name ?? '')),
                         'marks_obtained' => $existingMarks->get($enrollment->id)->marks_obtained ?? null,
                         'practical_marks' => $existingMarks->get($enrollment->id)->practical_marks ?? null,
@@ -209,6 +214,7 @@ class MarkSheetController extends Controller
             }, function ($q) {
                 $q->where('enroll_status', 1); // exam ka saal nahi: purana behaviour
             })
+            ->forSubjectGroups($request->class_id, $request->subject_id) // T372 R2: out-of-group student ke marks POST = 422
             ->whereHas('student')
             ->pluck('id')
             ->all();

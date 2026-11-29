@@ -377,7 +377,8 @@ class StudentsImport extends PerRowImport
             'academic_year_id' => $this->year->id,
             'class_id'         => $class->id,
             'section_id'       => $section->id,
-            'group_id'         => $group ? $group->id : null,
+            // T372: grouped class (2+ groups) mein section ka default group pehle (sheet ka Group ignore), default na ho to sheet ka Group; single-group / no-group class = NULL
+            'group_id'         => SchoolClass::classGroupIds($class->id) ? (SchoolClass::sectionDefaultGroupId($class->id, $section->id) ?: ($group ? $group->id : null)) : null,
             'roll_no'          => $rollNo,
             'enroll_status'    => 1,
         ]);

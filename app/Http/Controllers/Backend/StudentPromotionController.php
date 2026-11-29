@@ -246,13 +246,20 @@ class StudentPromotionController extends Controller
                     if ($action === 'promote') {
                         $classModel = $toClass;
                         $sectionModel = $toSection;
-                        // Group sirf tab jab nayi class mein wahi group mojood ho
-                        $groupId = $old->group_id && DB::table('class_subject')->where('class_id', $toClass->id)->where('group_id', $old->group_id)->exists()
-                            ? $old->group_id : null;
+                        // T372: pehle target section ka default group; na ho to purana group (sirf jab nayi class mein wahi group mojood ho)
+                        $groupId = SchoolClass::sectionDefaultGroupId($toClass->id, $toSection->id);
+                        if (!$groupId) {
+                            // grouped class mein hi (2+ groups); single-group / no-group target = NULL
+                            $groupId = $old->group_id && in_array((int) $old->group_id, SchoolClass::classGroupIds($toClass->id), true)
+                                ? $old->group_id : null;
+                        }
                     } else {
                         $classModel = $fromClass;
                         $sectionModel = $fromSection;
-                        $groupId = $old->group_id;
+                        // T372: detain par purana group (sirf grouped class mein); null ho to From section ka default
+                        $groupId = SchoolClass::classGroupIds($fromClass->id)
+                            ? ($old->group_id ?: SchoolClass::sectionDefaultGroupId($fromClass->id, $fromSection->id))
+                            : null;
                     }
                     $groupModel = $groupId ? Group::find($groupId) : null;
 

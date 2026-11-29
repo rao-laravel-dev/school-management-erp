@@ -51,7 +51,7 @@
                                                 default => 'bg-secondary',
                                             };
                                         @endphp
-                                        <span class="badge {{ $secBadge }} me-1 mb-1">{{ $s->name }}</span>
+                                        <span class="badge {{ $secBadge }} me-1 mb-1">{{ $s->name }}@if($s->pivot->group_id) · {{ $groupNames[$s->pivot->group_id] ?? '' }}@endif</span>
                                         @endforeach
                                     @else
                                         <span class="text-muted small">No sections</span>

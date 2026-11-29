@@ -45,7 +45,7 @@ class ClassTimetableController extends Controller
         $sections = Section::join('school_class_section', 'school_class_section.section_id', '=', 'sections.id')
             ->where('school_class_section.school_class_id', $classId)
             ->where('school_class_section.status', 1)
-            ->select('sections.*')
+            ->select('sections.*', 'school_class_section.group_id as default_group_id') // T372 R2: section ka default group (Subject Group pre-select)
             ->distinct()
             ->get();
 

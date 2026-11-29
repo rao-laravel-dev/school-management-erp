@@ -130,9 +130,19 @@ $bookList = collect([]); // Safe default empty collection
 
 if ($classId) {
         // Model use karein kyunki model mein relation set hai
+        // T372 R2: grouped class (2+ groups) mein bache ka group ho to sirf uska group + common rows (orWhere closure ke andar),
+        // aur common subject (har group mein linked) ek hi dafa
+        $bookGroupId = $currentEnrollment->groupSubjectIds() !== null ? $currentEnrollment->group_id : null;
         $bookList = ClassSubject::with('subject')
             ->where('class_id', $classId)
-            ->get();
+            ->when($bookGroupId, function ($q) use ($bookGroupId) {
+                $q->where(function ($w) use ($bookGroupId) {
+                    $w->whereNull('group_id')->orWhere('group_id', $bookGroupId);
+                });
+            })
+            ->get()
+            ->unique('subject_id')
+            ->values();
     }
 
 // 7. Academic Calendar tab: aane wale active events, current session ke end_date tak (read-only)
@@ -271,6 +281,11 @@ return view('parent.student_details', compact(
                 ->where('school_class_id', $enrollment->class_id)
                 ->where('section_id', $enrollment->section_id)
                 ->where('day', $todayName)->orderBy('time_from')->get();
+            // T372 R2: grouped class mein sirf bache ke group + common subjects ke periods
+            $allowedSubjects = $enrollment->groupSubjectIds();
+            if ($allowedSubjects !== null) {
+                $todayPeriods = $todayPeriods->filter(fn ($p) => !$p->subject_id || in_array((int) $p->subject_id, $allowedSubjects, true))->values();
+            }
             $roomNo = Room::where('school_class_id', $enrollment->class_id)
                 ->where('section_id', $enrollment->section_id)->value('room_no');
             // Calendar off event aaj ho to periods ki jagah off note

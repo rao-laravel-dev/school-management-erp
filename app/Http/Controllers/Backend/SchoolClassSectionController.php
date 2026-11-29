@@ -3,11 +3,13 @@
 namespace App\Http\Controllers\Backend;
 
 use App\Http\Controllers\Controller;
+use App\Models\Group;
 use App\Models\SchoolClass;
 use App\Models\Section;
 use Exception;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class SchoolClassSectionController extends Controller
 {
@@ -27,7 +29,13 @@ class SchoolClassSectionController extends Controller
         ->orderBy('numeric_name', 'ASC') 
         ->get();
 
-    return view('admin..school_class_section.index', compact('classes', 'sections', 'mapped_classes', 'selectedClassId'));
+    // T372: class_id => groups (id, name) jo class_subject mein use hue; Edit modal ka Group select sirf inhi classes par
+    $groupNames = Group::pluck('name', 'id');
+    // sirf grouped classes (2+ groups, SchoolClass::groupedClassMap); Class 1-8 / pre-primary ko Group select nahi milta
+    $classGroups = collect(SchoolClass::groupedClassMap())
+        ->map(fn($ids) => collect($ids)->mapWithKeys(fn($gid) => [$gid => $groupNames[$gid] ?? $gid]));
+
+    return view('admin..school_class_section.index', compact('classes', 'sections', 'mapped_classes', 'selectedClassId', 'classGroups', 'groupNames'));
 }
 
     /**
@@ -92,6 +100,9 @@ class SchoolClassSectionController extends Controller
         $request->validate([
             'section_ids'   => 'required|array|min:1',
             'section_ids.*' => 'exists:sections,id',
+            // T372: section ka default group, sirf us class ke groups mein se (class_subject)
+            'section_groups'   => 'nullable|array',
+            'section_groups.*' => ['nullable', 'integer', Rule::in(SchoolClass::classGroupIds($id))],
         ]);
 
         try {
@@ -111,7 +122,18 @@ class SchoolClassSectionController extends Controller
                 ]);
             }
 
-            $class->mappedSections()->sync($request->section_ids);
+            DB::transaction(function () use ($class, $request) {
+                $class->mappedSections()->sync($request->section_ids);
+
+                // T372: default group sirf grouped class par; sirf mapped (ticked) sections ka. Khali = no default (NULL)
+                $groupIds = SchoolClass::classGroupIds($class->id);
+                foreach ($request->section_ids as $secId) {
+                    $gid = $request->input('section_groups.' . $secId);
+                    $class->mappedSections()->updateExistingPivot($secId, [
+                        'group_id' => ($gid && in_array((int) $gid, $groupIds, true)) ? (int) $gid : null,
+                    ]);
+                }
+            });
 
             return redirect()->route('school_class_section.index')->with([
                 'message'    => 'Section mapping updated successfully!', // Updated toastr text

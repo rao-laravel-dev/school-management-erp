@@ -140,7 +140,8 @@ class ResultController extends Controller
         // ===== 4. Get all marks for this exam+class+section+subjects in one query =====
         $allMarks = MarkSheet::where('exam_id', $examId)
             ->where('class_id', $classId)
-            ->where('section_id', $sectionId)
+            // old: ->where('section_id', $sectionId) (mark_sheets.section_id = section at entry time, so a student moved to this section lost his earlier marks)
+            ->whereIn('enrollment_id', $enrollments->pluck('id'))
             ->whereIn('subject_id', $subjectIds)
             ->get()
             ->groupBy('enrollment_id');
@@ -156,8 +157,29 @@ class ResultController extends Controller
         $maxBySubject = $schedules->pluck('max_marks', 'subject_id'); // subject_id => schedule max marks
         $scheduleBySubject = $schedules->keyBy('subject_id'); // subject_id => schedule (theory + practical evaluate())
 
+        // T372 R2: grouped class (2+ groups) mein student sirf apne group + common subjects ka hisaab pata hai (ek hi query, N+1 nahi)
+        $classGrouped = !empty(SchoolClass::classGroupIds($classId));
+        $classSubjectRows = $classGrouped
+            ? DB::table('class_subject')->where('class_id', $classId)->get(['subject_id', 'group_id'])
+            : collect();
+
         foreach ($enrollments as $enrollment) {
             $marksForStudent = $allMarks->get($enrollment->id, collect());
+
+            // T372 R2: null = koi filter nahi (class grouped nahi, ya student ka group abhi NULL)
+            $allowedSubjectIds = null;
+            $studentSchedules = $schedules;
+            if ($classGrouped && $enrollment->group_id) {
+                $gid = (int) $enrollment->group_id;
+                $allowedSubjectIds = $classSubjectRows
+                    ->filter(function ($r) use ($gid) {
+                        return $r->group_id === null || (int) $r->group_id === $gid;
+                    })
+                    ->pluck('subject_id')->map(fn($id) => (int) $id)->unique()->all();
+                // purani out-of-group mark rows (group set hone se pehle ki) result mein nahi jati
+                $marksForStudent = $marksForStudent->filter(fn($m) => in_array((int) $m->subject_id, $allowedSubjectIds, true))->values();
+                $studentSchedules = $schedules->filter(fn($s) => in_array((int) $s->subject_id, $allowedSubjectIds, true));
+            }
             // old: $obtainedMarks = $marksForStudent->sum('marks_obtained');
 
             // Per mark row: theory + practical via the shared ExamSchedule::evaluate()
@@ -182,7 +204,7 @@ class ResultController extends Controller
             // old: $studentMaxMarks = $marksForStudent->isNotEmpty() ? $marksForStudent->sum(fn ($m) => (float) ($maxBySubject[$m->subject_id] ?? 0)) : $totalMaxMarks;
             $studentMaxMarks = $marksForStudent->isNotEmpty()
                 ? $rowsMaxMarks
-                : $schedules->sum(fn ($s) => (float) $s->max_marks + (float) $s->practical_max_marks);
+                : $studentSchedules->sum(fn ($s) => (float) $s->max_marks + (float) $s->practical_max_marks); // T372 R2: old $schedules (poori class)
 
             // old: $percentage = $totalMaxMarks > 0 ? round(($obtainedMarks / $totalMaxMarks) * 100, 2) : 0;
             $percentage = $studentMaxMarks > 0 ? round(($obtainedMarks / $studentMaxMarks) * 100, 2) : 0;
@@ -201,7 +223,7 @@ class ResultController extends Controller
             $status = ($marksForStudent->isEmpty() || $failedSubjects >= 2) ? 'Fail' : 'Pass';
 
             $studentResults[] = [
-                'failed_subjects' => $marksForStudent->isEmpty() ? $schedules->count() : $failedSubjects,
+                'failed_subjects' => $marksForStudent->isEmpty() ? $studentSchedules->count() : $failedSubjects, // T372 R2: old $schedules->count()
                 'enrollment_id' => $enrollment->id,
                 'total_marks' => $studentMaxMarks, // old: $totalMaxMarks
                 'obtained_marks' => $obtainedMarks,

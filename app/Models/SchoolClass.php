@@ -71,8 +71,56 @@ class SchoolClass extends Model
     public function mappedSections()
     {
         return $this->belongsToMany(Section::class, 'school_class_section', 'school_class_id', 'section_id')
-            ->withPivot('id', 'status')
+            ->withPivot('id', 'status', 'group_id')
             ->withTimestamps();
+    }
+
+    // T372: class_id => [group ids], sirf "grouped" classes. Grouped = class_subject mein 2 ya zyada alag non-null groups
+    // (Class 9-10 streams). Ek hi group wali class (Montessori-Kg2 General, 1-5 Primary, 6-8 Secondary) bina group wali jaisi hai.
+    // Ye rule sirf yahan hai: mapping modal, student form/requests, import, promotion sab isi se chalte hain.
+    public static function groupedClassMap($classId = null): array
+    {
+        $query = \Illuminate\Support\Facades\DB::table('class_subject')
+            ->whereNotNull('group_id')
+            ->select('class_id', 'group_id')
+            ->distinct();
+        if ($classId) {
+            $query->where('class_id', $classId);
+        }
+
+        return $query->get()
+            ->groupBy('class_id')
+            ->filter(fn($rows) => $rows->count() >= 2)
+            ->map(fn($rows) => $rows->pluck('group_id')->map(fn($id) => (int) $id)->values()->all())
+            ->all();
+    }
+
+    // T372: is class ke groups agar grouped hai, warna [] (single-group / no-group class)
+    public static function classGroupIds($classId): array
+    {
+        if (!$classId) {
+            return [];
+        }
+
+        $map = self::groupedClassMap($classId);
+
+        return $map[$classId] ?? ($map[(int) $classId] ?? []);
+    }
+
+    // T372: class + section ka default group (school_class_section.group_id), nahi to null
+    public static function sectionDefaultGroupId($classId, $sectionId): ?int
+    {
+        // single-group / no-group class ka default nahi hota (purani pivot value ho bhi to ignore)
+        if (!$classId || !$sectionId || empty(self::classGroupIds($classId))) {
+            return null;
+        }
+
+        $gid = \Illuminate\Support\Facades\DB::table('school_class_section')
+            ->where('school_class_id', $classId)
+            ->where('section_id', $sectionId)
+            ->value('group_id');
+
+        return $gid ? (int) $gid : null;
     }
 
     // Ye naya add karein (Alias)

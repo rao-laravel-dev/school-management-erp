@@ -83,6 +83,53 @@ class Enrollment extends Model
         return $prefix . str_pad($next, 2, '0', STR_PAD_LEFT);
     }
 
+    // T372 R2: is student ke subject ids jo uske group ke hisaab se banen (common = group NULL wali rows bhi shamil).
+    // null = filter nahi (class grouped nahi: 2+ groups rule, ya student ka group abhi NULL). orWhere closure ke andar hai.
+    public function groupSubjectIds(): ?array
+    {
+        if (!$this->group_id || empty(SchoolClass::classGroupIds($this->class_id))) {
+            return null;
+        }
+
+        $gid = $this->group_id;
+
+        return \Illuminate\Support\Facades\DB::table('class_subject')
+            ->where('class_id', $this->class_id)
+            ->where(function ($w) use ($gid) {
+                $w->whereNull('group_id')->orWhere('group_id', $gid);
+            })
+            ->pluck('subject_id')
+            ->map(fn($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    // T372 R2: marks entry ke liye sirf us subject ke group ke students. Class grouped nahi, ya subject common (NULL-group row) /
+    // class se linked nahi = filter nahi. Group NULL wale students rehte hain ("No group" badge). orWhereNull closure ke andar,
+    // taake caller ki class/section/session conditions se bahar na nikle.
+    public function scopeForSubjectGroups($query, $classId, $subjectId)
+    {
+        if (empty(SchoolClass::classGroupIds($classId))) {
+            return $query;
+        }
+
+        $rows = \Illuminate\Support\Facades\DB::table('class_subject')
+            ->where('class_id', $classId)
+            ->where('subject_id', $subjectId)
+            ->pluck('group_id');
+
+        if ($rows->isEmpty() || $rows->contains(fn($g) => $g === null)) {
+            return $query;
+        }
+
+        $groupIds = $rows->map(fn($g) => (int) $g)->unique()->values()->all();
+
+        return $query->where(function ($w) use ($groupIds) {
+            $w->whereIn('enrollments.group_id', $groupIds)->orWhereNull('enrollments.group_id');
+        });
+    }
+
     // T356: the student's LATEST (non-deleted) enrollment is Passed Out (enroll_status 5); used by the Students list card / filter / export
     public function scopeLatestPassedOut($query)
     {

@@ -181,6 +181,7 @@
         let classId = $(this).val();
         $('#section_id').html('<option value="">Loading...</option>');
         $('#groupWrapper').hide();
+        $('#group_id').prop('disabled', false);
 
         if (!classId) {
             $('#section_id').html('<option value="">Select Class First</option>');
@@ -191,7 +192,7 @@
             .done(function(res) {
                 let opts = '<option value="">Select</option>';
                 if (res.length === 0) opts = '<option value="">No sections found</option>';
-                res.forEach(s => opts += `<option value="${s.id}">${s.name}</option>`);
+                res.forEach(s => opts += `<option value="${s.id}" data-group="${s.default_group_id || ''}">${s.name}</option>`);
                 $('#section_id').html(opts);
             })
             .fail(function() {
@@ -203,11 +204,25 @@
                 if (res.length > 0) {
                     let opts = '<option value="">Select</option>';
                     res.forEach(g => opts += `<option value="${g.id}">${g.name}</option>`);
-                    $('#group_id').html(opts);
+                    $('#group_id').html(opts).prop('disabled', false); // nayi class ki list = editable, phir section default lage to lock
                     $('#groupWrapper').show();
+                    applySectionDefaultGroup(); // T372 R2: section pehle chun liya gaya ho aur groups baad mein aayen
                 }
             });
     });
+
+    // T372 R2: section ka default Subject Group set (har section change par current value overwrite; section ka default na ho to group jaisa hai waisa).
+    // Section change par aur groups list load hone ke baad, dono jagah (create page jaisa); haath se badalna baad mein bhi mumkin
+    function applySectionDefaultGroup() {
+        let dg = $('#section_id option:selected').attr('data-group');
+        if (dg && $('#groupWrapper').is(':visible') && $('#group_id option[value="' + dg + '"]').length) {
+            // default wala section: group set + read-only (disabled). Page AJAX se chalta hai aur .val() disabled select ki bhi value deta hai, isliye hidden input nahi chahiye
+            $('#group_id').val(String(dg)).trigger('change').prop('disabled', true);
+        } else {
+            $('#group_id').prop('disabled', false); // default nahi = pehle jaisa editable
+        }
+    }
+    $('#section_id').on('change', applySectionDefaultGroup);
 
     $('#btnSearch').on('click', function() {
         clearErrors();

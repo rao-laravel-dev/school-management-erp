@@ -118,7 +118,7 @@
                         <tr>
                             <td>{{ $index + 1 }}</td>
                             <td><span class="badge bg-secondary-subtle text-secondary">{{ $student['roll_no'] }}</span></td>
-                            <td>{{ $student['name'] }}</td>
+                            <td>{{ $student['name'] }}@if(!empty($student['no_group'])) <span class="badge bg-warning text-dark">No group</span>@endif</td>
                             <td>
                                 <input type="number" step="0.01" min="0" max="{{ $schedule->max_marks }}"
                                     class="form-control form-control-sm marks-input"

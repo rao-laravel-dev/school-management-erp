@@ -75,11 +75,23 @@
                                     default => '',
                                 };
                             @endphp
-                            <div class="form-check mb-1">
+                            <div class="d-flex align-items-center justify-content-between mb-1">
+                            <div class="form-check mb-0">
                                 <input class="form-check-input" type="checkbox" name="section_ids[]" value="{{ $sec->id }}"
                                     {{ $row->mappedSections->contains($sec->id) ? 'checked' : '' }}
                                     id="editSec{{ $row->id }}_{{ $sec->id }}">
                                 <label class="form-check-label small fw-bold {{ $secColor }}" for="editSec{{ $row->id }}_{{ $sec->id }}">{{ $sec->name }}</label>
+                            </div>
+                            {{-- T372: section ka default Group, sirf jis class ke class_subject mein groups hon --}}
+                            @if($classGroups->has($row->id))
+                            @php $curGroup = optional(optional($row->mappedSections->firstWhere('id', $sec->id))->pivot)->group_id; @endphp
+                            <select name="section_groups[{{ $sec->id }}]" class="form-select form-select-sm w-auto" style="min-width: 130px;">
+                                <option value="">-- No default --</option>
+                                @foreach($classGroups[$row->id] as $gid => $gname)
+                                <option value="{{ $gid }}" {{ (string) $curGroup === (string) $gid ? 'selected' : '' }}>{{ $gname }}</option>
+                                @endforeach
+                            </select>
+                            @endif
                             </div>
                             @endforeach
                         </div>

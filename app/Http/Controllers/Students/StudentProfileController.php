@@ -168,6 +168,11 @@ class StudentProfileController extends Controller
                 ->where('school_class_id', $activeEnrollment->class_id)
                 ->where('section_id', $activeEnrollment->section_id)
                 ->where('day', $todayName)->orderBy('time_from')->get();
+            // T372 R2: grouped class mein sirf apne group + common subjects ke periods
+            $allowedSubjects = $activeEnrollment->groupSubjectIds();
+            if ($allowedSubjects !== null) {
+                $todayPeriods = $todayPeriods->filter(fn ($p) => !$p->subject_id || in_array((int) $p->subject_id, $allowedSubjects, true))->values();
+            }
             $roomNo = Room::where('school_class_id', $activeEnrollment->class_id)
                 ->where('section_id', $activeEnrollment->section_id)->value('room_no');
             // Calendar off event aaj ho to periods ki jagah off note (teacher dashboard wali rule)
@@ -348,11 +353,23 @@ class StudentProfileController extends Controller
 
         // 2. Query: Class aur Group ke hisaab se subjects laayein
         // Hum Subject model ko use kar rahe hain aur filter laga rahe hain
-        $subjects = Subject::whereHas('school_class', function ($query) use ($enrollment) {
+        // T372 R2: grouped class (2+ groups) mein student ka group ho to sirf uska group + common (NULL group) rows; orWhere closure ke andar
+        $groupId = $enrollment->groupSubjectIds() !== null ? $enrollment->group_id : null;
+        $groupScope = function ($query) use ($groupId) {
+            if ($groupId) {
+                $query->where(function ($w) use ($groupId) {
+                    $w->whereNull('class_subject.group_id')->orWhere('class_subject.group_id', $groupId);
+                });
+            }
+        };
+
+        $subjects = Subject::whereHas('school_class', function ($query) use ($enrollment, $groupScope) {
             $query->where('class_id', $enrollment->class_id);
+            $groupScope($query);
         })
-            ->with(['school_class' => function ($query) use ($enrollment) {
+            ->with(['school_class' => function ($query) use ($enrollment, $groupScope) {
                 $query->where('class_id', $enrollment->class_id);
+                $groupScope($query);
             }])
             ->get();
 

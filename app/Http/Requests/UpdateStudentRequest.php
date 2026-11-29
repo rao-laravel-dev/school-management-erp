@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class UpdateStudentRequest extends FormRequest
 {
@@ -27,7 +28,8 @@ class UpdateStudentRequest extends FormRequest
             'admission_date'     => 'required|date',
             'class_id'           => 'required|integer|exists:school_class,id',
             'section_id'         => 'required|integer|exists:sections,id',
-            'group_id'           => 'nullable|integer|exists:groups,id',
+            // T372: group us class ke class_subject mein hona chahiye
+            'group_id'           => ['nullable', 'integer', 'exists:groups,id', Rule::exists('class_subject', 'group_id')->where('class_id', $this->input('class_id'))],
 
             // 👤 Student Information
             'first_name'         => 'required|string|max:255',
