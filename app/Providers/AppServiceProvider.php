@@ -80,6 +80,7 @@ class AppServiceProvider extends ServiceProvider
             'admin.print_marksheet.print', // marksheet print: school icon for the tab
             'admin.print_report_card.print', // report card print (T346 R2): school icon for the tab
             'frontend.home.body.footer',
+            'frontend.home.layout.app', // splash / preloader: school logo, name, tagline (public page, no login)
             'auth.reset-password', 'auth.register', 'auth.forgot-password', 'layouts.app',
             'card_verify.public', 'card_verify.salary_slip',
             'admin.auth.admin_reset_password', 'admin.auth.admin_forgot_password',

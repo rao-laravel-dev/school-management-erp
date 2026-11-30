@@ -80,13 +80,22 @@
  <!-- start progressbar -->
          <div id="school-loader" style="position: fixed; inset: 0; z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center; background-color: #FDFDFC; transition: opacity 1s ease-out;">
     
-    <img src="{{ asset('uploads/images/school-system-logo.png') }}" 
-         alt="School System" 
-         style="width: 300px; margin-bottom: 20px; animation: bounce 1s infinite;">
+    {{-- Site Settings logo / school name / tagline; empty (or the default "My School") = the old static values --}}
+    @php
+        $splashName = trim((string) ($schoolBrand->school_name ?? ''));
+        $splashName = ($splashName === '' || strcasecmp($splashName, 'My School') === 0) ? 'SMART SCHOOL' : $splashName;
+        $splashTagline = trim((string) ($schoolBrand->tagline ?? ''));
+        $splashTagline = $splashTagline !== '' ? $splashTagline : 'Management System';
+        $splashLogo = isset($schoolBrand) && $schoolBrand->logo_url ? $schoolBrand->logo_url : asset('uploads/images/school-system-logo.png');
+    @endphp
+    {{-- old: <img src="{{ asset('uploads/images/school-system-logo.png') }}" alt="School System" style="width: 300px; ..."> --}}
+    <img src="{{ $splashLogo }}" 
+         alt="{{ $splashName }}" 
+         style="width: 300px; max-width: 80%; max-height: 220px; object-fit: contain; margin-bottom: 20px; animation: bounce 1s infinite;">
 
-    <h1 style="font-size: 2.25rem; font-weight: 800; color: #1b1b18; letter-spacing: 0.05em; margin-bottom: 0.5rem; font-family: sans-serif;">SMART SCHOOL</h1>
-    <p style="font-size: 1.25rem; color: #706f6c; margin-bottom: 0.5rem; text-transform: uppercase; font-weight: 600; letter-spacing: 0.1em; font-family: sans-serif;">
-    Management System
+    <h1 style="font-size: 2.25rem; font-weight: 800; color: #1b1b18; letter-spacing: 0.05em; margin-bottom: 0.5rem; font-family: sans-serif; text-align: center;">{{ $splashName }}</h1>
+    <p style="font-size: 1.25rem; color: #706f6c; margin-bottom: 0.5rem; text-transform: uppercase; font-weight: 600; letter-spacing: 0.1em; font-family: sans-serif; text-align: center;">
+    {{ $splashTagline }}
 </p>
 
 <span style="display: block; margin-bottom: 30px;">
