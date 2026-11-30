@@ -105,7 +105,8 @@ class StudentController extends Controller
         return [
             'total' => User::whereHas('studentProfile')->count(),
             'active' => User::where('status', 1)->whereHas('studentProfile', $notLeft)->count(),
-            'inactive' => User::whereIn('status', [0, 2])->whereHas('studentProfile', $notLeft)->count(),
+            // old: 'inactive' => User::whereIn('status', [0, 2])->... (Pending 2 bhi Inactive mein gin raha tha)
+            'inactive' => User::where('status', 0)->whereHas('studentProfile', $notLeft)->count(),
             'pending' => User::where('status', 2)->whereHas('studentProfile', $notLeft)->count(),
             'left' => User::whereHas('studentProfile', fn($q) => $q->where('status', Student::STATUS_LEFT))->count(),
             // T356: Passed Out is not a students.status; it is the latest enrollment's enroll_status 5 (School Left students excluded)
