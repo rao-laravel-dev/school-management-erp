@@ -150,10 +150,16 @@ class SiteSettingController extends Controller
 
     public function update(Request $request)
     {
+        // WhatsApp number: spaces, -, +, ( ) hata do; khali = NULL (button hidden)
+        $wa = preg_replace('/[\s\-+()]/', '', (string) $request->input('whatsapp_number'));
+        $request->merge(['whatsapp_number' => $wa === '' ? null : $wa]);
+
         $request->validate([
             'school_name' => 'required|string|max:255',
             'address' => 'nullable|string|max:255',
             'phone' => 'nullable|regex:/^[0-9+\-\s()]+$/|max:20',
+            'whatsapp_number' => ['nullable', 'regex:/^[1-9][0-9]{9,14}$/'], // digits only, no leading 0, 10-15 digits
+            'whatsapp_message' => 'nullable|string|max:255',
             'email' => 'nullable|email|max:255',
             'website' => 'nullable|url|max:255',
             'registration_no' => 'nullable|string|max:100',
@@ -170,6 +176,7 @@ class SiteSettingController extends Controller
             'school_stamp' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
         ], [
             'phone.regex' => 'Phone number format is invalid.',
+            'whatsapp_number.regex' => 'Use country code, e.g. 923001234567',
             'website.url' => 'Website must be a valid URL (e.g. https://example.com).',
             'established_year.digits' => 'Established Year must be a 4-digit year (e.g. 2010).',
             'admission_prefix.required' => 'Admission Prefix is required (e.g. APS, SSS).',
@@ -182,6 +189,8 @@ class SiteSettingController extends Controller
             'school_name',
             'address',
             'phone',
+            'whatsapp_number',    // WhatsApp chat button
+            'whatsapp_message',
             'email',
             'website',
             'registration_no',

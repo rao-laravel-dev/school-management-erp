@@ -19,6 +19,9 @@ return new class extends Migration
             $table->string('principal_signature')->nullable();
             $table->string('address')->nullable();
             $table->string('phone')->nullable();
+            // WhatsApp chat button (public site): international digits only, e.g. 923352977902; NULL = button hidden
+            $table->string('whatsapp_number', 15)->nullable();
+            $table->string('whatsapp_message', 255)->nullable(); // default text for wa.me ?text=
             $table->string('email')->nullable();
             $table->string('website')->nullable();
             $table->string('registration_no')->nullable();

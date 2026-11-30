@@ -17,6 +17,8 @@ class SiteSetting extends Model
         'principal_signature',
         'address',
         'phone',
+        'whatsapp_number',  // WhatsApp chat button on the public site (NULL = hidden)
+        'whatsapp_message',
         'email',
         'website',
         'registration_no',
@@ -104,6 +106,18 @@ class SiteSetting extends Model
     public function getSchoolStampUrlAttribute(): ?string
     {
         return ImageService::url($this->school_stamp, 'site_setting');
+    }
+
+    // WhatsApp chat button: wa.me link (number + optional default text), null when no number is set (no fallback to Phone)
+    public function getWhatsappUrlAttribute(): ?string
+    {
+        $number = preg_replace('/\D/', '', (string) $this->whatsapp_number);
+        if ($number === '') {
+            return null;
+        }
+        $text = trim((string) $this->whatsapp_message);
+
+        return 'https://wa.me/' . $number . ($text !== '' ? '?text=' . rawurlencode($text) : '');
     }
 
     // T340b: login page background picture (left side of the role login pages): URL or null

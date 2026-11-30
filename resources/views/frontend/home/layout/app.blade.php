@@ -144,6 +144,8 @@
 
         @include('frontend.home.body.footer')
 
+        @include('frontend.home.body.whatsapp_button')
+
 
 
 

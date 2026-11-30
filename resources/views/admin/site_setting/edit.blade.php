@@ -130,6 +130,30 @@
                                     @enderror
                                 </div>
 
+                                {{-- WhatsApp chat button on the public home page (empty number = button hidden) --}}
+                                <div class="col-md-6">
+                                    <label for="whatsapp_number" class="form-label">WhatsApp Number</label>
+                                    <input type="text" name="whatsapp_number" id="whatsapp_number" maxlength="20"
+                                        placeholder="e.g. 923001234567"
+                                        class="form-control form-control-sm @error('whatsapp_number') is-invalid @enderror"
+                                        value="{{ old('whatsapp_number', $setting->whatsapp_number) }}">
+                                    <div class="form-text">Country code + number, no + or leading 0. Empty = button hidden.</div>
+                                    @error('whatsapp_number')
+                                    <div class="invalid-feedback">{{ $message }}</div>
+                                    @enderror
+                                </div>
+
+                                <div class="col-md-6">
+                                    <label for="whatsapp_message" class="form-label">WhatsApp Default Message</label>
+                                    <input type="text" name="whatsapp_message" id="whatsapp_message" maxlength="255"
+                                        placeholder="e.g. Assalam o Alaikum, I want admission information."
+                                        class="form-control form-control-sm @error('whatsapp_message') is-invalid @enderror"
+                                        value="{{ old('whatsapp_message', $setting->whatsapp_message) }}">
+                                    @error('whatsapp_message')
+                                    <div class="invalid-feedback">{{ $message }}</div>
+                                    @enderror
+                                </div>
+
                                 <div class="col-md-6">
                                     <label for="email" class="form-label">Email</label>
                                     <input type="email" name="email" id="email"
