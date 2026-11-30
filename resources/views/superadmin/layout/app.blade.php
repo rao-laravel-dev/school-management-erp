@@ -101,7 +101,7 @@
 
 <script src="{{asset('backend/assets/js/app.js')}}?v={{ filemtime(public_path('backend/assets/js/app.js')) }}"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js"></script>
-<script src="{{ asset('backend/assets/js/toastr-persist.js') }}"></script>
+<script src="{{ asset('backend/assets/js/toastr-persist.js') }}?v={{ filemtime(public_path('backend/assets/js/toastr-persist.js')) }}"></script>
 
  <script>
         // AJAX ke liye CSRF token set kar rahe hain

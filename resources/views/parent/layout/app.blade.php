@@ -92,7 +92,7 @@
     <script src="{{ asset('backend/assets/plugins/apexcharts-bundle/js/apexcharts.min.js') }}"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js"></script>
-    <script src="{{ asset('backend/assets/js/toastr-persist.js') }}"></script>
+    <script src="{{ asset('backend/assets/js/toastr-persist.js') }}?v={{ filemtime(public_path('backend/assets/js/toastr-persist.js')) }}"></script>
 
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 

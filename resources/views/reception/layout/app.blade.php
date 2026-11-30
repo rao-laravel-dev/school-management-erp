@@ -135,7 +135,7 @@
 
 <!-- Toastr -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js"></script>
-<script src="{{ asset('backend/assets/js/toastr-persist.js') }}"></script>
+<script src="{{ asset('backend/assets/js/toastr-persist.js') }}?v={{ filemtime(public_path('backend/assets/js/toastr-persist.js')) }}"></script>
 
 <!-- Validation -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery-validate/1.19.5/jquery.validate.min.js"></script>

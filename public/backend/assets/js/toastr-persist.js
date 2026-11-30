@@ -8,6 +8,7 @@
     var KEY = 'ss_toastr_queue';
     var TYPES = ['success', 'error', 'warning', 'info'];
     var replaying = false;
+    var shownNow = []; // type + text already shown on this page load (an inline flash toast runs before DOM ready)
 
     function load() {
         try { return JSON.parse(sessionStorage.getItem(KEY) || '[]'); } catch (e) { return []; }
@@ -25,6 +26,7 @@
         var original = toastr[type];
         toastr[type] = function (message, title, opts) {
             if (!replaying) {
+                shownNow.push(type + "|" + message);
                 var ttl = Number((opts && opts.timeOut) || (toastr.options && toastr.options.timeOut) || 5000);
                 if (ttl > 0) {
                     var list = alive(load());
@@ -43,6 +45,7 @@
         var now = Date.now();
         replaying = true;
         list.forEach(function (m) {
+            if (shownNow.indexOf(m.type + "|" + m.message) !== -1) { return; } // same toast already on screen: do not show it twice
             var remaining = m.ttl - (now - m.t);
             if (remaining < 1500) { remaining = 1500; }
             var opts = $.extend({}, m.opts, { timeOut: remaining, extendedTimeOut: 2000 });
