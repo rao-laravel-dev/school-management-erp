@@ -291,13 +291,15 @@ class StudentController extends Controller
             //         ->orWhere('admission_no', 'like', "%{$keyword}%");
             // });
             // T358 R0: also match roll_no of this (current session) enrollment
-            $query->where(function ($k) use ($keyword) {
-                $k->whereHas('student', function ($q) use ($keyword) {
-                    $q->where('first_name', 'like', "%{$keyword}%")
-                        ->orWhere('last_name', 'like', "%{$keyword}%")
-                        ->orWhere('admission_no', 'like', "%{$keyword}%");
-                })->orWhere('roll_no', 'like', "%{$keyword}%");
-            });
+            // $query->where(function ($k) use ($keyword) {
+            //     $k->whereHas('student', function ($q) use ($keyword) {
+            //         $q->where('first_name', 'like', "%{$keyword}%")
+            //             ->orWhere('last_name', 'like', "%{$keyword}%")
+            //             ->orWhere('admission_no', 'like', "%{$keyword}%");
+            //     })->orWhere('roll_no', 'like', "%{$keyword}%");
+            // });
+            // T381: same word-by-word search as the table search box (shared with the export)
+            $query->studentListSearch($keyword);
         }
 
         // 3. Execution
@@ -353,41 +355,42 @@ class StudentController extends Controller
      */
     public function ExportPdf(Request $request)
     {
-        $sessionId = $this->getActiveSessionId();
-        $query = Enrollment::with(['student.user', 'student.parent', 'schoolClass', 'section', 'group'])
-            ->whereHas('student') // soft-deleted student wali enrollment skip
-            // old: ->when($sessionId, ...) ; T356: Passed Out filter looks at the latest enrollment of any session
-            ->when($sessionId && $request->input('status') !== 'passed_out', fn($q) => $q->where(fn($w) => AcademicYear::whereCurrentOrGap($w))); // sirf current session ki enrollment (+ gap class ke Active students)
-
-        if ($request->filled('class_id')) {
-            $query->where('class_id', $request->class_id);
-        }
-        if ($request->filled('section_id')) {
-            $query->where('section_id', $request->section_id);
-        }
-        if ($request->filled('group_id')) {
-            $query->where('group_id', $request->group_id);
-        }
-        $this->applyStatusFilter($query, $request->input('status'));
-        if ($request->filled('keyword')) {
-            $keyword = $request->keyword;
-            // old (name / admission no only):
-            // $query->whereHas('student', function ($q) use ($keyword) {
-            //     $q->where('first_name', 'like', "%{$keyword}%")
-            //         ->orWhere('last_name', 'like', "%{$keyword}%")
-            //         ->orWhere('admission_no', 'like', "%{$keyword}%");
-            // });
-            // T358 R0: same as the list filter, also match roll_no
-            $query->where(function ($k) use ($keyword) {
-                $k->whereHas('student', function ($q) use ($keyword) {
-                    $q->where('first_name', 'like', "%{$keyword}%")
-                        ->orWhere('last_name', 'like', "%{$keyword}%")
-                        ->orWhere('admission_no', 'like', "%{$keyword}%");
-                })->orWhere('roll_no', 'like', "%{$keyword}%");
-            });
-        }
-
-        $enrollments = $query->latest()->get();
+        // T381 / T358: old own query (10 columns, own keyword filter) replaced by StudentsExport (same filters, search and columns as Excel)
+        //         $sessionId = $this->getActiveSessionId();
+        //         $query = Enrollment::with(['student.user', 'student.parent', 'schoolClass', 'section', 'group'])
+        //             ->whereHas('student') // soft-deleted student wali enrollment skip
+        //             // old: ->when($sessionId, ...) ; T356: Passed Out filter looks at the latest enrollment of any session
+        //             ->when($sessionId && $request->input('status') !== 'passed_out', fn($q) => $q->where(fn($w) => AcademicYear::whereCurrentOrGap($w))); // sirf current session ki enrollment (+ gap class ke Active students)
+        // 
+        //         if ($request->filled('class_id')) {
+        //             $query->where('class_id', $request->class_id);
+        //         }
+        //         if ($request->filled('section_id')) {
+        //             $query->where('section_id', $request->section_id);
+        //         }
+        //         if ($request->filled('group_id')) {
+        //             $query->where('group_id', $request->group_id);
+        //         }
+        //         $this->applyStatusFilter($query, $request->input('status'));
+        //         if ($request->filled('keyword')) {
+        //             $keyword = $request->keyword;
+        //             // old (name / admission no only):
+        //             // $query->whereHas('student', function ($q) use ($keyword) {
+        //             //     $q->where('first_name', 'like', "%{$keyword}%")
+        //             //         ->orWhere('last_name', 'like', "%{$keyword}%")
+        //             //         ->orWhere('admission_no', 'like', "%{$keyword}%");
+        //             // });
+        //             // T358 R0: same as the list filter, also match roll_no
+        //             $query->where(function ($k) use ($keyword) {
+        //                 $k->whereHas('student', function ($q) use ($keyword) {
+        //                     $q->where('first_name', 'like', "%{$keyword}%")
+        //                         ->orWhere('last_name', 'like', "%{$keyword}%")
+        //                         ->orWhere('admission_no', 'like', "%{$keyword}%");
+        //                 })->orWhere('roll_no', 'like', "%{$keyword}%");
+        //             });
+        //         }
+        // 
+        //         $enrollments = $query->latest()->get();
 
         $classLabel = $request->filled('class_id')
             ? optional(SchoolClass::find($request->class_id))->name
@@ -409,8 +412,14 @@ class StudentController extends Controller
             }
         }
 
-        $pdf = Pdf::loadView('admin.students.pdf', compact('enrollments', 'classLabel', 'siteSetting', 'logoPath'))
-            ->setPaper('a4', 'landscape');
+        // T381 / T358: rows + headings come from StudentsExport, so PDF = Excel (same filters, table search, columns, order)
+        $export   = new StudentsExport($request->class_id, $request->section_id, $request->group_id, $request->keyword, $siteSetting, null, $request->input('status'));
+        $headings = $export->headings();
+        $rows     = $export->collection()->map(fn($e) => $export->map($e))->values();
+
+        // old: Pdf::loadView('admin.students.pdf', compact('enrollments', 'classLabel', 'siteSetting', 'logoPath'))->setPaper('a4', 'landscape');
+        $pdf = Pdf::loadView('admin.students.pdf', compact('headings', 'rows', 'classLabel', 'siteSetting', 'logoPath'))
+            ->setPaper('a3', 'landscape');
 
         return $pdf->download('students_' . now()->format('Y-m-d_His') . '.pdf');
     }

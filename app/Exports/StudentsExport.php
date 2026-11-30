@@ -84,13 +84,15 @@ class StudentsExport implements FromCollection, WithHeadings, WithMapping, WithC
             //         ->orWhere('admission_no', 'like', "%{$keyword}%");
             // });
             // T358 R0: same as the list filter, also match roll_no
-            $query->where(function ($k) use ($keyword) {
-                $k->whereHas('student', function ($q) use ($keyword) {
-                    $q->where('first_name', 'like', "%{$keyword}%")
-                        ->orWhere('last_name', 'like', "%{$keyword}%")
-                        ->orWhere('admission_no', 'like', "%{$keyword}%");
-                })->orWhere('roll_no', 'like', "%{$keyword}%");
-            });
+            // $query->where(function ($k) use ($keyword) {
+            //     $k->whereHas('student', function ($q) use ($keyword) {
+            //         $q->where('first_name', 'like', "%{$keyword}%")
+            //             ->orWhere('last_name', 'like', "%{$keyword}%")
+            //             ->orWhere('admission_no', 'like', "%{$keyword}%");
+            //     })->orWhere('roll_no', 'like', "%{$keyword}%");
+            // });
+            // T381: same word-by-word search as the table search box (shared with the list filter)
+            $query->studentListSearch($keyword);
         }
 
         return $query->latest()->get();

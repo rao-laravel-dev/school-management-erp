@@ -137,6 +137,46 @@ class Enrollment extends Model
             ->whereRaw('enrollments.id = (select max(e2.id) from enrollments e2 where e2.student_id = enrollments.student_id and e2.deleted_at is null)');
     }
 
+    // T381: same as the All Students DataTables search box. Every word (split on spaces, like DataTables "smart" search)
+    // must match one of the list columns: full name, student / parent username, father name + phone, admission no,
+    // roll no, class name, status label. Used by the list filter, Excel and PDF export so they always agree.
+    public function scopeStudentListSearch($query, $keyword)
+    {
+        $words = preg_split('/\s+/', trim((string) $keyword), -1, PREG_SPLIT_NO_EMPTY);
+
+        foreach ($words as $word) {
+            $like = '%' . addcslashes($word, '\\%_') . '%';
+            $statusCodes = [];
+            foreach (Student::STATUS_LABELS as $code => $label) {
+                if (stripos($label, $word) !== false) {
+                    $statusCodes[] = $code;
+                }
+            }
+
+            $query->where(function ($w) use ($like, $statusCodes) {
+                $w->where('enrollments.roll_no', 'like', $like)
+                    ->orWhereHas('schoolClass', fn($q) => $q->where('name', 'like', $like))
+                    ->orWhereHas('student', function ($q) use ($like, $statusCodes) {
+                        $q->where('first_name', 'like', $like)
+                            ->orWhere('last_name', 'like', $like)
+                            ->orWhereRaw("CONCAT(first_name, ' ', last_name) like ?", [$like])
+                            ->orWhere('admission_no', 'like', $like)
+                            ->orWhereHas('user', fn($u) => $u->where('username', 'like', $like))
+                            ->orWhereHas('parent', function ($p) use ($like) {
+                                $p->where('father_name', 'like', $like)
+                                    ->orWhere('father_phone', 'like', $like)
+                                    ->orWhereHas('user', fn($u) => $u->where('username', 'like', $like));
+                            });
+                        if ($statusCodes) {
+                            $q->orWhereIn('status', $statusCodes);
+                        }
+                    });
+            });
+        }
+
+        return $query;
+    }
+
     // --- Relationships ---
 
     /**

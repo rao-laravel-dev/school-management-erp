@@ -347,11 +347,14 @@
 
         // --- EXPORT / PDF: build URL with current filters, then navigate ---
         function buildFilterQuery() {
+            // T381: current DataTables search text goes along (server: Enrollment::scopeStudentListSearch)
+            let tableKeyword = $.fn.DataTable.isDataTable('#example') ? $('#example').DataTable().search() : '';
             return $.param({
                 class_id: $('#filter-class').val(),
                 section_id: $('#filter-section').val(),
                 group_id: $('#filter-group').val(),
-                status: $('#filter-status').val()
+                status: $('#filter-status').val(),
+                keyword: tableKeyword
             });
         }
 
