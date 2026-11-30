@@ -25,9 +25,14 @@ abstract class PerRowImport implements ToCollection, WithHeadingRow, WithMultipl
     protected int $headingRow = 1;
     protected ?string $fatal = null; // whole-file problem (no data, missing columns, no academic year ...)
 
-    public function __construct(bool $checkOnly = false)
+    protected bool $allOrNothing = false; // T358 R4: any failed row = nothing saved
+    protected bool $blocked = false;      // T358 R4: all-or-nothing stopped the import
+
+    // old: __construct(bool $checkOnly = false)
+    public function __construct(bool $checkOnly = false, bool $allOrNothing = false)
     {
         $this->checkOnly = $checkOnly;
+        $this->allOrNothing = $allOrNothing;
     }
 
     // A re-used export has the school header block above the headings: the heading row is found by the caller (detectHeadingRow)
@@ -149,7 +154,8 @@ abstract class PerRowImport implements ToCollection, WithHeadingRow, WithMultipl
             if (!$hasData($raw)) {
                 continue;
             }
-            $rowNo = $i + 2; // +1 for 0-index, +1 for the heading row
+            // old: $rowNo = $i + 2; (wrong when the heading row is not row 1, e.g. a re-used export with the school header block)
+            $rowNo = $i + $this->headingRow + 1; // +1 for 0-index; rows start after the heading row
             $this->checked++;
 
             $row = $this->prepare($raw);
@@ -164,6 +170,13 @@ abstract class PerRowImport implements ToCollection, WithHeadingRow, WithMultipl
 
             $this->accept($row, $rowNo);
             $valid[] = [$rowNo, $row];
+        }
+
+        // T358 R4: all-or-nothing import (Check File mode is unchanged)
+        if ($this->allOrNothing && !$this->checkOnly) {
+            $this->saveAllOrNothing($valid);
+            usort($this->results, fn($a, $b) => $a['row'] <=> $b['row']);
+            return;
         }
 
         foreach ($valid as [$rowNo, $row]) {
@@ -184,6 +197,54 @@ abstract class PerRowImport implements ToCollection, WithHeadingRow, WithMultipl
         }
 
         usort($this->results, fn($a, $b) => $a['row'] <=> $b['row']);
+    }
+
+    /**
+     * T358 R4: nothing is saved when any row is invalid; otherwise every row is saved in ONE transaction,
+     * so a row that throws rolls the whole file back. Other rows are reported as "skipped".
+     */
+    protected function saveAllOrNothing(array $valid): void
+    {
+        if ($this->failed) {
+            $this->blocked = true;
+            foreach ($valid as [$rowNo, $row]) {
+                $this->results[] = ['row' => $rowNo, 'name' => $this->label($row), 'status' => 'skipped', 'message' => 'Not saved: other rows have errors.'];
+            }
+            return;
+        }
+
+        $saved = [];
+        $current = null;
+        try {
+            DB::transaction(function () use ($valid, &$saved, &$current) {
+                foreach ($valid as [$rowNo, $row]) {
+                    $current = [$rowNo, $row];
+                    $saved[] = [$rowNo, $row, $this->persist($row)];
+                }
+            });
+        } catch (\Throwable $e) {
+            report($e);
+            $this->blocked = true;
+            $text = $e instanceof QueryException ? 'Database error, nothing saved (see laravel.log).' : $e->getMessage();
+            foreach ($valid as [$rowNo, $row]) {
+                if ($current && $rowNo === $current[0]) {
+                    $this->markFailed($rowNo, $row, $text);
+                } else {
+                    $this->results[] = ['row' => $rowNo, 'name' => $this->label($row), 'status' => 'skipped', 'message' => 'Rolled back: another row failed.'];
+                }
+            }
+            return;
+        }
+
+        foreach ($saved as [$rowNo, $row, $message]) {
+            $this->imported++;
+            $this->results[] = ['row' => $rowNo, 'name' => $this->label($row), 'status' => 'imported', 'message' => $message];
+        }
+    }
+
+    public function isBlocked(): bool
+    {
+        return $this->blocked;
     }
 
     protected function markFailed(int $rowNo, array $row, string $message): void

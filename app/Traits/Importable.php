@@ -60,6 +60,7 @@ trait Importable
             'imported'  => $import->getImportedCount(),
             'failed'    => $import->getFailedCount(),
             'ok'        => $import->isCheckOnly() ? ($import->getChecked() - $import->getFailedCount()) : 0,
+            'blocked'   => $import->isBlocked(), // T358 R4: all-or-nothing stopped the import, nothing saved
             'rows'      => $import->getResults(),
         ];
     }

@@ -49,7 +49,8 @@ class StudentImportController extends Controller
 
         $request->validate(['mode' => 'required|in:check,import']);
 
-        $import = new StudentsImport($request->input('mode') === 'check');
+        // old: new StudentsImport($request->input('mode') === 'check'); (T358 R4: + all_or_nothing checkbox)
+        $import = new StudentsImport($request->input('mode') === 'check', $request->boolean('all_or_nothing'));
 
         return response()->json($this->runRowImport($request, $import, self::FAILED_KEY));
     }
@@ -65,7 +66,7 @@ class StudentImportController extends Controller
             return redirect()->route('students.index')->with('toastr-error', 'No failed rows to download.');
         }
 
-        return Excel::download(new ImportFailedRowsExport(StudentsImport::COLUMNS, $rows), 'students_failed_rows.xlsx');
+        return Excel::download(new ImportFailedRowsExport(StudentsImport::IMPORT_COLUMNS, /* old: COLUMNS */  $rows), 'students_failed_rows.xlsx');
     }
     // End Method
 }

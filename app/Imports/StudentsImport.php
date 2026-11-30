@@ -34,6 +34,7 @@ class StudentsImport extends PerRowImport
     protected array $fileCnics = [];   // father_cnic => row no that creates the parent (new CNICs only)
     protected array $fileEmails = [];  // guardian_email => row no
     protected array $fileChildren = []; // first|last|dob|cnic => row no
+    protected array $fileAdmissionNos = []; // T358 R4: admission_no typed in the file => row no
     protected string $passwordHash = '';
     /**
      * T358 R1: one definition of the student columns (export, template, later the import).
@@ -72,9 +73,18 @@ class StudentsImport extends PerRowImport
         'guardian_address'  => ['Guardian Address', false, 'Text (optional)', 25],
     ];
 
+    /**
+     * T358 R4: columns of the import template / failed-rows file = optional Admission No + COLUMNS.
+     * (COLUMNS stays as is: the export prints Admission No itself before them.)
+     * Admission No filled + free = used for an existing student (rule 17); empty = generated.
+     */
+    public const IMPORT_COLUMNS = [
+        'admission_no' => ['Admission No', false, 'Optional. Leave empty to generate. Fill only for an existing student; it must not be used already', 16],
+    ] + self::COLUMNS;
+
     /** Keys written as text so Excel keeps the leading 0 and does not reformat the value. */
     public const TEXT_COLUMNS = [
-        'date_of_birth', 'admission_date', 'measurement_date',
+        'admission_no', 'date_of_birth', 'admission_date', 'measurement_date',
         'father_phone', 'father_cnic', 'mother_phone', 'mother_cnic', 'guardian_phone',
     ];
 
@@ -91,7 +101,8 @@ class StudentsImport extends PerRowImport
 
     protected function attributes(): array
     {
-        return array_map(fn($c) => $c[0], self::COLUMNS);
+        // old: self::COLUMNS (T358 R4: + Admission No)
+        return array_map(fn($c) => $c[0], self::IMPORT_COLUMNS);
     }
 
     protected function label(array $row): string
@@ -124,13 +135,14 @@ class StudentsImport extends PerRowImport
     protected function prepare(array $raw): array
     {
         $row = [];
-        foreach (array_keys(self::COLUMNS) as $key) {
+        // old: array_keys(self::COLUMNS) (T358 R4: + admission_no)
+        foreach (array_keys(self::IMPORT_COLUMNS) as $key) {
             $v = isset($raw[$key]) ? $raw[$key] : '';
             $row[$key] = is_string($v) ? trim($v) : $v;
         }
 
-        // free text: numbers from Excel become plain text
-        foreach (['first_name', 'last_name', 'father_name', 'mother_name', 'guardian_name', 'religion', 'caste', 'height', 'weight'] as $k) {
+        // free text: numbers from Excel become plain text (admission_no too: 0042 / 42 stays text)
+        foreach (['admission_no', 'first_name', 'last_name', 'father_name', 'mother_name', 'guardian_name', 'religion', 'caste', 'height', 'weight'] as $k) {
             $row[$k] = trim((string) $row[$k]);
         }
 
@@ -170,6 +182,7 @@ class StudentsImport extends PerRowImport
         $cnic  = 'regex:/^\d{5}-\d{7}-\d$/';
 
         return [
+            'admission_no'      => 'nullable|string|max:50', // same as StoreStudentRequest
             'first_name'        => 'required|string|max:255',
             'last_name'         => 'required|string|max:255',
             'gender'            => 'required|in:male,female',
@@ -222,7 +235,27 @@ class StudentsImport extends PerRowImport
             }
         }
 
-        if ($row['group'] !== '' && !isset($this->groups[mb_strtolower((string) $row['group'])])) $errors[] = "Group '{$row['group']}' not found";
+        if ($row['group'] !== '' && !isset($this->groups[mb_strtolower((string) $row['group'])])) {
+            $errors[] = "Group '{$row['group']}' not found";
+        } elseif ($row['group'] !== '' && $class && $section) {
+            // T358 R4: grouped class whose section has no default group: the sheet group must be one of the class groups.
+            // (With a section default the sheet group is ignored, see persist(); a class without groups ignores it too.)
+            $classGroupIds = SchoolClass::classGroupIds($class->id);
+            if ($classGroupIds && !SchoolClass::sectionDefaultGroupId($class->id, $section->id)
+                && !in_array((int) $this->groups[mb_strtolower((string) $row['group'])]->id, $classGroupIds, true)) {
+                $errors[] = "Group '{$row['group']}' is not a group of class '{$row['class']}'";
+            }
+        }
+
+        // T358 R4: Admission No from the file (existing student): must be free (same check as StoreStudent) and unique in the file
+        if ($row['admission_no'] !== '') {
+            $adm = $row['admission_no'];
+            if (Student::withTrashed()->where('admission_no', $adm)->exists() || User::where('username', $adm)->exists()) {
+                $errors[] = "Admission No '{$adm}' already exists";
+            } elseif (isset($this->fileAdmissionNos[$adm])) {
+                $errors[] = "Admission No '{$adm}' is also used on row {$this->fileAdmissionNos[$adm]} of this file";
+            }
+        }
         if ($row['category'] !== '' && !isset($this->categories[mb_strtolower((string) $row['category'])])) $errors[] = "Category '{$row['category']}' not found";
         if ($row['house'] !== '' && !isset($this->houses[mb_strtolower((string) $row['house'])])) $errors[] = "House '{$row['house']}' not found";
 
@@ -270,6 +303,9 @@ class StudentsImport extends PerRowImport
 
     protected function accept(array $row, int $rowNo): void
     {
+        if ($row['admission_no'] !== '') {
+            $this->fileAdmissionNos[$row['admission_no']] = $rowNo; // T358 R4
+        }
         $cnic = $row['father_cnic'];
         if (!ParentProfile::where('father_cnic', $cnic)->exists() && !isset($this->fileCnics[$cnic])) {
             $this->fileCnics[$cnic] = $rowNo;
@@ -325,14 +361,21 @@ class StudentsImport extends PerRowImport
             ]);
         }
 
-        // 2. Admission No: always generated, {prefix}-{year}-{0001}, retry until free
-        [$prefix, $yearPart, $maxSeq] = $this->buildAdmissionSequence($this->year->name);
-        $increment = $maxSeq + 1;
-        do {
-            $admissionNo = $prefix . '-' . $yearPart . '-' . str_pad($increment, 4, '0', STR_PAD_LEFT);
-            $taken = User::where('username', $admissionNo)->exists() || Student::where('admission_no', $admissionNo)->exists();
-            if ($taken) $increment++;
-        } while ($taken);
+        // 2. Admission No: typed in the file (existing student, checked again here) or generated {prefix}-{year}-{0001}, retry until free
+        if ($row['admission_no'] !== '') {
+            $admissionNo = $row['admission_no'];
+            if (Student::withTrashed()->where('admission_no', $admissionNo)->exists() || User::where('username', $admissionNo)->exists()) {
+                throw new \Exception("Admission No '{$admissionNo}' already exists.");
+            }
+        } else {
+            [$prefix, $yearPart, $maxSeq] = $this->buildAdmissionSequence($this->year->name);
+            $increment = $maxSeq + 1;
+            do {
+                $admissionNo = $prefix . '-' . $yearPart . '-' . str_pad($increment, 4, '0', STR_PAD_LEFT);
+                $taken = User::where('username', $admissionNo)->exists() || Student::where('admission_no', $admissionNo)->exists();
+                if ($taken) $increment++;
+            } while ($taken);
+        }
 
         // 3. Roll No: always generated (same rule as the admission form), school-wide unique per session
         $rollNo = Enrollment::nextRollNo($this->year, $class, $section);
@@ -372,16 +415,26 @@ class StudentsImport extends PerRowImport
             'medical_history'  => $row['medical_history'] ?: null,
         ]);
 
+        // T358 R4: group resolved once so the report can say when the sheet group was replaced by the section default
+        $sectionDefaultId = SchoolClass::sectionDefaultGroupId($class->id, $section->id);
+        // T372: grouped class (2+ groups) mein section ka default group pehle (sheet ka Group ignore), default na ho to sheet ka Group; single-group / no-group class = NULL
+        $groupId = SchoolClass::classGroupIds($class->id) ? ($sectionDefaultId ?: ($group ? $group->id : null)) : null;
+
         Enrollment::create([
             'student_id'       => $student->id,
             'academic_year_id' => $this->year->id,
             'class_id'         => $class->id,
             'section_id'       => $section->id,
-            // T372: grouped class (2+ groups) mein section ka default group pehle (sheet ka Group ignore), default na ho to sheet ka Group; single-group / no-group class = NULL
-            'group_id'         => SchoolClass::classGroupIds($class->id) ? (SchoolClass::sectionDefaultGroupId($class->id, $section->id) ?: ($group ? $group->id : null)) : null,
+            // old: SchoolClass::classGroupIds(...) ? (sectionDefaultGroupId(...) ?: (...)) : null inline
+            'group_id'         => $groupId,
             'roll_no'          => $rollNo,
             'enroll_status'    => 1,
         ]);
+
+        if ($sectionDefaultId && $group && (int) $group->id !== $sectionDefaultId) {
+            $defaultName = \App\Models\Group::where('id', $sectionDefaultId)->value('name');
+            $note .= ", group set to section default ({$defaultName})";
+        }
 
         return "Imported as {$admissionNo}, roll {$rollNo}{$note}";
     }
@@ -411,8 +464,9 @@ class StudentsImport extends PerRowImport
         if (preg_match('/^(\d{4})-(\d{1,2})-(\d{1,2})$/', $v, $m)) {
             return checkdate((int) $m[2], (int) $m[3], (int) $m[1]) ? sprintf('%04d-%02d-%02d', $m[1], $m[2], $m[3]) : $v;
         }
-        if (preg_match('/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})$/', $v, $m)) {
-            return checkdate((int) $m[2], (int) $m[1], (int) $m[3]) ? sprintf('%04d-%02d-%02d', $m[3], $m[2], $m[1]) : $v;
+        // old: '/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})$/' (mixed 17/05-2019 was silently accepted); same separator twice now
+        if (preg_match('/^(\d{1,2})([-\/])(\d{1,2})\2(\d{4})$/', $v, $m)) {
+            return checkdate((int) $m[3], (int) $m[1], (int) $m[4]) ? sprintf('%04d-%02d-%02d', $m[4], $m[3], $m[1]) : $v;
         }
         return $v;
     }
