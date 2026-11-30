@@ -63,6 +63,9 @@
             <li class="nav-item" role="presentation">
                 <button class="nav-link {{ $tab === 'checklist' ? 'active' : '' }}" data-bs-toggle="tab" data-bs-target="#tab-checklist" type="button" role="tab">Setup checklist</button>
             </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link {{ $tab === 'dashboard_shortcuts' ? 'active' : '' }}" data-bs-toggle="tab" data-bs-target="#tab-dashboard-shortcuts" type="button" role="tab">Dashboard shortcuts</button>
+            </li>
         </ul>
     </div>
 </div>
@@ -329,6 +332,11 @@
         {{-- old: <div class="card"><div class="card-header"><h5 ...>Setup checklist</h5></div><div class="card-body text-muted">Coming in the next update.</div></div> --}}
         @include('admin.site_setting.partials.checklist_tab')
     </div>
+
+    {{-- ================= Tab 4: Dashboard shortcuts ================= --}}
+    <div class="tab-pane fade {{ $tab === 'dashboard_shortcuts' ? 'show active' : '' }}" id="tab-dashboard-shortcuts" role="tabpanel">
+        @include('admin.site_setting.partials.dashboard_shortcuts_tab')
+    </div>
 </div>
 @endsection
 
@@ -377,9 +385,9 @@
     toastr.success("{{ session('toastr-success') }}");
     @endif
 
-    // Keep the open tab in the URL (?tab=profile|theme|checklist) so a refresh stays on it
+    // Keep the open tab in the URL (?tab=profile|theme|checklist|dashboard_shortcuts) so a refresh stays on it
     (function () {
-        var names = { 'tab-profile': 'profile', 'tab-theme': 'theme', 'tab-checklist': 'checklist' };
+        var names = { 'tab-profile': 'profile', 'tab-theme': 'theme', 'tab-checklist': 'checklist', 'tab-dashboard-shortcuts': 'dashboard_shortcuts' };
         document.querySelectorAll('#siteSettingTabs [data-bs-toggle="tab"]').forEach(function (btn) {
             btn.addEventListener('shown.bs.tab', function () {
                 var name = names[btn.getAttribute('data-bs-target').replace('#', '')];

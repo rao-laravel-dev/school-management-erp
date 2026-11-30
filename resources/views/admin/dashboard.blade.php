@@ -1,6 +1,10 @@
 @extends('admin.layout.app')
 @section('content')
 
+{{-- Welcome box + feature carousel (top of the admin dashboard) --}}
+@include('partials.dashboard_shortcuts.welcome')
+@include('partials.dashboard_shortcuts.carousel')
+
 {{-- T339: Setup checklist (admin/superadmin; hides when all required steps are done) --}}
 @if(!empty($setupChecklist) && !$setupChecklist['complete'])
 <div class="card mb-4">

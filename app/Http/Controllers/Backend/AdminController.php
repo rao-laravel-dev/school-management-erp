@@ -114,10 +114,12 @@ class AdminController extends Controller
 
     // 3. Student Attendance
     // Total Active Students count
-    $totalStudents = User::role('student')->where('status', 1)->count(); 
+    // old: $totalStudents = User::role('student')->where('status', 1)->count();
+    // students.status = Active too (a School Left student keeps users.status 1), same rule as the All Students page
+    $totalStudents = User::role('student')->where('status', 1)->whereHas('studentProfile', fn($q) => $q->where('status', \App\Models\Student::STATUS_ACTIVE))->count();
     
     $presentStudents = Attendance::whereHas('enrollment.student', function($query) {
-                            $query->whereHas('user', function($q) {
+                            $query->where('status', \App\Models\Student::STATUS_ACTIVE)->whereHas('user', function($q) {
                                 $q->role('student')->where('status', 1);
                             });
                         })

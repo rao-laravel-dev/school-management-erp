@@ -41,6 +41,8 @@ return new class extends Migration
             $table->string('head_title', 60)->nullable()->default('Principal');
             $table->string('school_stamp')->nullable();
             $table->json('certificate_types')->nullable();
+            // Dashboard shortcuts: JSON {"carousel":[route keys],"chips":[chip keys]}; NULL = defaults (admin picks them in Site Settings)
+            $table->json('dashboard_shortcuts')->nullable();
             $table->timestamps();
         });
     }

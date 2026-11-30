@@ -1030,6 +1030,8 @@ Route::middleware(['auth'])->group(function () {
                 Route::post('/', 'update')->name('update');
                 Route::post('/theme', 'updateTheme')->name('theme.update');
                 Route::post('/theme/reset', 'resetTheme')->name('theme.reset');
+                Route::post('/dashboard-shortcuts', 'updateDashboardShortcuts')->name('dashboard_shortcuts.update');
+                Route::post('/dashboard-shortcuts/reset', 'resetDashboardShortcuts')->name('dashboard_shortcuts.reset');
             });
         });
     });

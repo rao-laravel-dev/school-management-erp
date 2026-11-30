@@ -39,10 +39,11 @@ class SiteSetting extends Model
         'head_title',
         'school_stamp',
         'certificate_types',
+        'dashboard_shortcuts', // {"carousel":[route keys],"chips":[chip keys]}, NULL = defaults
     ];
 
-    // certificate_types JSON <-> array
-    protected $casts = ['certificate_types' => 'array'];
+    // certificate_types / dashboard_shortcuts JSON <-> array
+    protected $casts = ['certificate_types' => 'array', 'dashboard_shortcuts' => 'array'];
 
     // T340a: palette key => [label, primary, accent]. 'default' = today's look. 'custom' = the 2 colour pickers.
     public const PALETTES = [

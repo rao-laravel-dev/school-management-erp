@@ -7,6 +7,7 @@ use App\Models\SchoolClass;
 use App\Models\SchoolTiming;
 use App\Models\SiteSetting;
 use App\Models\User;
+use App\Services\DashboardShortcutsService;
 use App\Services\ImageService;
 use App\Services\SetupChecklistService;
 use Illuminate\Http\Request;
@@ -34,13 +35,47 @@ class SiteSettingController extends Controller
                 ->where('status', 1)->withoutSuperadmin()->count(),
         ];
         $timing = SchoolTiming::active(); // "School at a glance" card
-        $tab = in_array(request('tab'), ['profile', 'theme', 'checklist'], true) ? request('tab') : 'profile';
+        $tab = in_array(request('tab'), ['profile', 'theme', 'checklist', 'dashboard_shortcuts'], true) ? request('tab') : 'profile';
+
+        // Dashboard shortcuts tab: menu grouped by main menu + saved (or default) selection
+        $dashboardShortcuts = app(DashboardShortcutsService::class);
+        $dashboardShortcutsMenu = $dashboardShortcuts->menu();
+        $dashboardShortcutsSelected = $dashboardShortcuts->selection();
 
         $checklist = app(SetupChecklistService::class)->summary(auth()->user()); // T340b: Setup checklist tab
 
         /* old: return view('admin.site_setting.edit', compact('setting')); */
         /* old: return view('admin.site_setting.edit', compact('setting', 'counts', 'timing', 'tab')); */
-        return view('admin.site_setting.edit', compact('setting', 'counts', 'timing', 'tab', 'checklist'));
+        return view('admin.site_setting.edit', compact('setting', 'counts', 'timing', 'tab', 'checklist', 'dashboardShortcutsMenu', 'dashboardShortcutsSelected'));
+    }
+
+    // Dashboard shortcuts tab: save the picked carousel items + welcome chips (only keys the server knows are accepted)
+    public function updateDashboardShortcuts(Request $request)
+    {
+        $service = app(DashboardShortcutsService::class);
+        $request->validate([
+            'carousel'   => ['nullable', 'array'],
+            'carousel.*' => ['string', Rule::in($service->carouselKeys())],
+            'chips'      => ['nullable', 'array'],
+            'chips.*'    => ['string', Rule::in(array_keys(DashboardShortcutsService::CHIPS))],
+        ]);
+
+        SiteSetting::current()->update([
+            'dashboard_shortcuts' => [
+                'carousel' => array_values(array_unique((array) $request->input('carousel', []))),
+                'chips'    => array_values(array_unique((array) $request->input('chips', []))),
+            ],
+        ]);
+
+        return redirect()->route('site_setting.edit', ['tab' => 'dashboard_shortcuts'])->with('toastr-success', 'Dashboard shortcuts saved.');
+    }
+
+    // Back to the default carousel items + chips (column NULL)
+    public function resetDashboardShortcuts()
+    {
+        SiteSetting::current()->update(['dashboard_shortcuts' => null]);
+
+        return redirect()->route('site_setting.edit', ['tab' => 'dashboard_shortcuts'])->with('toastr-success', 'Dashboard shortcuts reset to default.');
     }
 
     // T340a: save the Appearance & theme tab (own route; the profile form has other required fields)

@@ -364,6 +364,11 @@
         });
 
         // Header search link (?keyword=<admission no>): the table is loaded once, then the keyword goes into the DataTables search box (see fetchStudents)
+        // Dashboard link (?status=pending): preselect that Status option if it exists (keyword search below still resets it to All)
+        let headerStatus = new URLSearchParams(window.location.search).get('status');
+        if (headerStatus && $('#filter-status option').filter(function() { return this.value === headerStatus; }).length) {
+            $('#filter-status').val(headerStatus);
+        }
         let headerKeyword = new URLSearchParams(window.location.search).get('keyword');
         if (headerKeyword) {
             $('#filter-status').val(''); // T356: a searched person may be Pending / School Left, so search in All

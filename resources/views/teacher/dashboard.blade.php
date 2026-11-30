@@ -1,6 +1,10 @@
 @extends('teacher.layout.app')
 @section('content')
 
+{{-- Dashboard shortcuts (Site Settings): welcome box + carousel --}}
+@include('partials.dashboard_shortcuts.welcome')
+@include('partials.dashboard_shortcuts.carousel')
+
 @php
     $isClassTeacher = $myClasses->isNotEmpty();
     $classLabel = $myClasses->map(fn($a) => optional($a->schoolClass)->name . '-' . optional($a->section)->name)->implode(', ');

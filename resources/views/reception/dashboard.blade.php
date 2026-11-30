@@ -2,6 +2,10 @@
 
 @section('content')
 
+{{-- Dashboard shortcuts (Site Settings): welcome box + carousel --}}
+@include('partials.dashboard_shortcuts.welcome')
+@include('partials.dashboard_shortcuts.carousel')
+
 @php
     $attBadges = ['Present' => 'bg-success', 'Late' => 'bg-warning text-dark', 'Half Day' => 'bg-info text-dark', 'Absent' => 'bg-danger', 'Leave' => 'text-white']; /* old: 'Leave' => 'bg-primary' (followed the theme colour); Leave keeps fixed #008cff via inline style on the badge */
     $enquiryBadges = ['pending' => 'bg-warning text-dark', 'active' => 'bg-success', 'inactive' => 'bg-danger'];

@@ -6,10 +6,15 @@
 --}}
 @php
     $skip = isset($skip) ? $skip : [];
+    $collectAll = isset($collectAll) ? (bool) $collectAll : false;
     $grantUser = auth()->user();
 
     // Item: key (skip list) + permission(s) jo uska route maangta hai (sab honi chahiye)
-    $show = function ($key, $perms) use ($skip, $grantUser) {
+    $show = function ($key, $perms) use ($skip, $grantUser, $collectAll) {
+        // Dashboard shortcuts settings page: collect every item (no skip / permission filter), DashboardShortcutsService reads the menu from this output
+        if ($collectAll) {
+            return true;
+        }
         if (in_array($key, $skip, true)) {
             return false;
         }
@@ -32,8 +37,8 @@
     };
 
     // Section skip (poora block pehle se sidebar mein ho)
-    $sec = function ($key) use ($skip) {
-        return ! in_array($key, $skip, true);
+    $sec = function ($key) use ($skip, $collectAll) {
+        return $collectAll || ! in_array($key, $skip, true);
     };
 
     // Agar is section ka koi item sidebar mein pehle se hai to parent ka naam "(More)" ke saath

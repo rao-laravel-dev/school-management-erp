@@ -1,6 +1,10 @@
 @extends('admin.librarian.layout.app')
 @section('content')
 
+{{-- Dashboard shortcuts (Site Settings): welcome box + carousel --}}
+@include('partials.dashboard_shortcuts.welcome')
+@include('partials.dashboard_shortcuts.carousel')
+
 @php
 	// Issued / Returned: month-to-date vs pichle mahine ke same din (Admin dashboard wali rule); up = green dono ke liye
 	$issuedDelta = $issuedThis - $issuedLast;

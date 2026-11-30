@@ -1,6 +1,10 @@
 @extends('accountant.layout.app')
 @section('content')
 
+{{-- Dashboard shortcuts (Site Settings): welcome box + carousel --}}
+@include('partials.dashboard_shortcuts.welcome')
+@include('partials.dashboard_shortcuts.carousel')
+
 @php
 	// Fees Collected: month-to-date vs pichle mahine ke same din (Admin dashboard wali rule)
 	$collectedDelta = $collectedThis - $collectedLast;
