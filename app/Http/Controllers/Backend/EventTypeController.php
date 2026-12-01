@@ -11,9 +11,15 @@ class EventTypeController extends Controller
 {
     public function index()
 {
-    $eventTypes = EventType::latest()->get();
+    $eventTypes = EventType::latest('id')->get(); // newest first
 
     return view('admin.event_type.index', compact('eventTypes'));
+}
+
+// AJAX: Edit modal ke liye JSON
+public function edit(EventType $eventType)
+{
+    return response()->json($eventType);
 }
 
 
@@ -74,7 +80,7 @@ public function store(Request $request)
 
         'status' => true,
 
-        'message' => 'Event type add ho gaya.'
+        'message' => 'Holiday added successfully.'
 
     ]);
 
@@ -145,7 +151,7 @@ public function update(Request $request, EventType $eventType)
 
         'status' => true,
 
-        'message' => 'Event type update ho gaya.'
+        'message' => 'Holiday updated successfully.'
 
     ]);
 
@@ -168,7 +174,7 @@ public function destroy(EventType $eventType)
     // Sirf ye line rahegi
     return response()->json([
         'status' => true,
-        'message' => 'Event type deleted successfully.'
+        'message' => 'Holiday deleted successfully.'
     ], 200);
 }
 }

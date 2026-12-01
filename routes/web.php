@@ -709,6 +709,7 @@ Route::middleware(['auth'])->group(function () {
         Route::controller(AcademicCalendarController::class)->prefix('academic-calendar')->name('academic_calendar.')->group(function () {
             Route::get('/', 'index')->name('index');
             Route::post('/store', 'store')->name('store');
+            Route::get('/edit/{academicCalendar}', 'edit')->name('edit'); // JSON for the Edit modal
             Route::post('/update/{academicCalendar}', 'update')->name('update');
             Route::get('/calendar', 'calendarView')->name('calendar'); // 👈 new route
         });

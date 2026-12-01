@@ -16,7 +16,7 @@ class AcademicCalendarController extends Controller
         $academicYears = AcademicYear::orderByDesc('id')->get();
         $eventTypes    = EventType::active()->get();
         $events        = AcademicCalendar::with(['academicYear', 'eventType', 'creator'])
-            ->latest()
+            ->latest('id') // newest first
             ->get();
 
         return view('admin.academic_calendar.index', compact('academicYears', 'eventTypes', 'events'));
@@ -38,7 +38,21 @@ class AcademicCalendarController extends Controller
 
         AcademicCalendar::create($data);
 
-        return response()->json(['status' => true, 'message' => 'Event add ho gaya.']);
+        return response()->json(['status' => true, 'message' => 'Event added successfully.']);
+    }
+
+    // AJAX: Edit modal ke liye JSON
+    public function edit(AcademicCalendar $academicCalendar)
+    {
+        return response()->json([
+            'id'               => $academicCalendar->id,
+            'academic_year_id' => $academicCalendar->academic_year_id,
+            'title'            => $academicCalendar->title,
+            'event_type_id'    => $academicCalendar->event_type_id,
+            'start_date'       => optional($academicCalendar->start_date)->format('Y-m-d'),
+            'end_date'         => optional($academicCalendar->end_date)->format('Y-m-d'),
+            'description'      => $academicCalendar->description,
+        ]);
     }
 
     public function update(Request $request, AcademicCalendar $academicCalendar)
@@ -56,7 +70,7 @@ class AcademicCalendarController extends Controller
 
         $academicCalendar->update($data);
 
-        return response()->json(['status' => true, 'message' => 'Event update ho gaya.']);
+        return response()->json(['status' => true, 'message' => 'Event updated successfully.']);
     }
 
     public function calendarView()
@@ -90,13 +104,13 @@ class AcademicCalendarController extends Controller
     {
         $academicCalendar->delete();
 
-        return response()->json(['status' => true, 'message' => 'Event delete ho gaya.']);
+        return response()->json(['status' => true, 'message' => 'Event deleted successfully.']);
     }
 
     public function toggleStatus(AcademicCalendar $academicCalendar)
     {
         $academicCalendar->update(['status' => ! $academicCalendar->status]);
 
-        return response()->json(['status' => true, 'message' => 'Status update ho gaya.']);
+        return response()->json(['status' => true, 'message' => 'Status updated successfully.']);
     }
 }
