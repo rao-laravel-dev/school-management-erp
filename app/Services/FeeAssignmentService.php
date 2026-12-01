@@ -163,17 +163,20 @@ class FeeAssignmentService
         $created            = 0;
 
         foreach ($studentIds as $studentId) {
+            $discount = $this->billing->maxDiscount($discountsByStudent->get($studentId), $assignment);
+
             StudentFees::create([
                 'fee_structure_id'  => null,
                 'fee_assignment_id' => $assignment->id,
                 'student_id'        => $studentId,
                 'fee_type_id'       => $assignment->fee_type_id,
                 'amount'            => $assignment->amount,
-                'discount'          => $this->billing->maxDiscount($discountsByStudent->get($studentId), $assignment),
+                'discount'          => $discount,
                 'paid_amount'       => 0,
                 'due_date'          => $assignment->due_date->toDateString(),
                 'period'            => $period,
-                'status'            => 'unpaid',
+                // 100% waiver (net payable 0): row paid hoti hai, kabhi due / defaulter / late fee mein nahi aati
+                'status'            => ($assignment->amount > 0 && $discount >= $assignment->amount) ? 'paid' : 'unpaid',
             ]);
             $created++;
         }
@@ -230,17 +233,20 @@ class FeeAssignmentService
 
         DB::transaction(function () use ($pendingIds, $assignment, $month, $dueDate, $discountsByStudent) {
             foreach ($pendingIds as $studentId) {
+                $discount = $this->billing->maxDiscount($discountsByStudent->get($studentId), $assignment);
+
                 StudentFees::create([
                     'fee_structure_id'  => null,
                     'fee_assignment_id' => $assignment->id,
                     'student_id'        => $studentId,
                     'fee_type_id'       => $assignment->fee_type_id,
                     'amount'            => $assignment->amount,
-                    'discount'          => $this->billing->maxDiscount($discountsByStudent->get($studentId), $assignment),
+                    'discount'          => $discount,
                     'paid_amount'       => 0,
                     'due_date'          => $dueDate->toDateString(),
                     'period'            => $month,
-                    'status'            => 'unpaid',
+                    // 100% waiver (net payable 0): row paid hoti hai, kabhi due / defaulter / late fee mein nahi aati
+                    'status'            => ($assignment->amount > 0 && $discount >= $assignment->amount) ? 'paid' : 'unpaid',
                 ]);
             }
         });

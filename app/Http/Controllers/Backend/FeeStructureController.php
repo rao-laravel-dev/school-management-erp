@@ -143,15 +143,18 @@ class FeeStructureController extends Controller
             $count = 0;
 
             foreach ($pendingStudentIds as $studentId) {
+                $discount = $this->calculateDiscount($studentId, $feeStructure);
+
                 StudentFees::create([
                     'fee_structure_id' => $feeStructure->id,
                     'student_id'       => $studentId,
                     'fee_type_id'      => $feeStructure->fee_type_id,
                     'amount'           => $feeStructure->amount,
-                    'discount'         => $this->calculateDiscount($studentId, $feeStructure),
+                    'discount'         => $discount,
                     'paid_amount'      => 0,
                     'due_date'         => $feeStructure->due_date,
-                    'status'           => 'unpaid',
+                    // 100% waiver (net payable 0): row paid hoti hai, kabhi due / defaulter / late fee mein nahi aati
+                    'status'           => ($feeStructure->amount > 0 && $discount >= $feeStructure->amount) ? 'paid' : 'unpaid',
                 ]);
                 $count++;
             }

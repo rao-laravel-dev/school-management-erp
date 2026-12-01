@@ -1429,7 +1429,8 @@ class StudentController extends Controller
                         'discount'         => $discountAmt,
                         'paid_amount'      => 0,
                         'due_date'         => $fs->due_date,
-                        'status'           => 'unpaid',
+                        // 100% waiver (net payable 0): row paid hoti hai, kabhi due / defaulter / late fee mein nahi aati
+                        'status'           => ((float) $fs->amount > 0 && $discountAmt >= (float) $fs->amount) ? 'paid' : 'unpaid',
                     ]);
                 }
             }

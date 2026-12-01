@@ -279,16 +279,19 @@ class BillingService
 
             DB::transaction(function () use ($pendingIds, $fs, $month, $dueDate, $discountsByStudent, &$created) {
                 foreach ($pendingIds as $studentId) {
+                    $discount = $this->maxDiscount($discountsByStudent->get($studentId), $fs);
+
                     StudentFees::create([
                         'fee_structure_id' => $fs->id,
                         'student_id'       => $studentId,
                         'fee_type_id'      => $fs->fee_type_id,
                         'amount'           => $fs->amount,
-                        'discount'         => $this->maxDiscount($discountsByStudent->get($studentId), $fs),
+                        'discount'         => $discount,
                         'paid_amount'      => 0,
                         'due_date'         => $dueDate->toDateString(),
                         'period'           => $month,
-                        'status'           => 'unpaid',
+                        // 100% waiver (net payable 0): row paid hoti hai, kabhi due / defaulter / late fee mein nahi aati
+                        'status'           => ($fs->amount > 0 && $discount >= $fs->amount) ? 'paid' : 'unpaid',
                     ]);
                     $created++;
                 }
