@@ -294,6 +294,8 @@ class TeachersController extends Controller
                 'last_name'          => $request->last_name,
                 'father_name'        => $request->father_name,
                 'mother_name'        => $request->mother_name,
+                'email'              => $request->email, // index + edit form teachers.email padhte hain, sirf users.email update hoti thi
+                'gender'             => $request->gender, // edit form teachers.gender se pre-fill hota hai
                 'cnic'               => $request->cnic,
                 'dob'                => $request->dob,
                 'marital_status'     => $request->marital_status,
