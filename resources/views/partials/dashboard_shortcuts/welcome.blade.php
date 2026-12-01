@@ -65,10 +65,12 @@
     // Welcome box: live date-time + greeting by hour (no ?? / ?.)
     function dashboardShortcutsWelcomeTick() {
         var now = new Date();
-        var h = now.getHours();
-        var greeting = h < 12 ? 'Good morning' : (h < 17 ? 'Good afternoon' : 'Good evening');
-        var dateText = now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
-        var timeText = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        // Hour in app timezone (Asia/Karachi), not the browser timezone
+        var h = parseInt(now.toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Asia/Karachi' }), 10) % 24;
+        // 05-11 morning, 12-16 afternoon, 17-20 evening, 21-04 night
+        var greeting = h >= 5 && h < 12 ? 'Good morning' : (h >= 12 && h < 17 ? 'Good afternoon' : (h >= 17 && h < 21 ? 'Good evening' : 'Good night'));
+        var dateText = now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'Asia/Karachi' });
+        var timeText = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Asia/Karachi' });
         var dt = document.getElementById('dashboard-shortcuts-welcome-datetime');
         var gr = document.getElementById('dashboard-shortcuts-welcome-greeting');
         if (dt) { dt.textContent = dateText + ' · ' + timeText; }
