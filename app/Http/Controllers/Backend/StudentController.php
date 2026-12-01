@@ -1346,6 +1346,10 @@ class StudentController extends Controller
     {
         // 🔒 Route middleware (can:manage-students) already protect kar raha hai — yahan dobara check nahi chahiye
 
+        // Existing / imported student: approve par fee rows na banen (default OFF = naye admission jaisa purana behaviour)
+        $request->validate(['skip_fees' => 'nullable|boolean']);
+        $skipFees = $request->boolean('skip_fees');
+
         DB::beginTransaction();
         try {
             $student = Student::findOrFail($id);
@@ -1389,7 +1393,8 @@ class StudentController extends Controller
 
             // 💰 5. Approve hone pe baaki (recurring) fee types generate karo
             $feeWarning = null; // T358: class + session ka fee structure hi na ho to approve chalta hai, bas warning milti hai
-            if ($action === 'approve' && $enrollment) {
+            // old: if ($action === 'approve' && $enrollment) {
+            if ($action === 'approve' && $enrollment && !$skipFees) {
                 $alreadyAssignedTypeIds = StudentFees::where('student_id', $student->id)
                     ->pluck('fee_type_id')
                     ->toArray();
@@ -1436,6 +1441,9 @@ class StudentController extends Controller
             }
 
             $msg = ($action === 'approve') ? 'Account Activated Successfully.' : 'Account Deactivated.';
+            if ($action === 'approve' && $skipFees) {
+                $msg .= ' (Fees not generated: existing student)';
+            }
 
             DB::commit();
             $counts = $this->studentCounts();
@@ -1463,6 +1471,7 @@ class StudentController extends Controller
         $request->validate([
             'ids'   => 'required|array|min:1|max:500',
             'ids.*' => 'integer',
+            'skip_fees' => 'nullable|boolean',
         ], [
             'ids.required' => 'Select at least one pending student.',
             'ids.max'      => 'You can approve at most 500 students at once.',
@@ -1485,7 +1494,8 @@ class StudentController extends Controller
                 continue;
             }
 
-            $response = $this->ApproveAdmission(new Request(['action' => 'approve']), $student->id);
+            // old: $this->ApproveAdmission(new Request(['action' => 'approve']), $student->id);
+            $response = $this->ApproveAdmission(new Request(['action' => 'approve', 'skip_fees' => $request->boolean('skip_fees')]), $student->id);
             if ($response->getStatusCode() === 200) {
                 $approved++;
                 $ok = $response->getData(true);

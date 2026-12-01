@@ -450,27 +450,32 @@
                 confirmButtonText: '<i class="fas fa-check me-1"></i> Approve',
                 denyButtonText: '<i class="fas fa-times me-1"></i> Reject',
                 cancelButtonText: 'Cancel',
+                // Existing / imported student: tick = approve without generating fee rows (default OFF)
+                input: 'checkbox',
+                inputValue: 0,
+                inputPlaceholder: 'Do not generate fees (existing / imported student)',
                 customClass: {
                     container: 'swal2-override-absolute-display'
                 }
             }).then((result) => {
                 if (result.isConfirmed) {
-                    executeAdmissionStatus(btn, actionUrl, 'approve');
+                    executeAdmissionStatus(btn, actionUrl, 'approve', result.value === 1);
                 } else if (result.isDenied) {
-                    executeAdmissionStatus(btn, actionUrl, 'reject');
+                    executeAdmissionStatus(btn, actionUrl, 'reject', false);
                 }
             });
         });
 
         // Ajax Engine for Pending State Changes
-        function executeAdmissionStatus(btn, url, action) {
+        function executeAdmissionStatus(btn, url, action, skipFees) {
             btn.prop('disabled', true);
             $.ajax({
                 url: url,
                 type: 'POST',
                 data: {
                     _token: '{{ csrf_token() }}',
-                    action: action
+                    action: action,
+                    skip_fees: skipFees ? 1 : 0
                 },
                 dataType: 'json',
                 success: function(res) {
@@ -491,6 +496,11 @@
                         tdContainer.html(`<button type="button" class="btn btn-sm toggle-status-approved btn-outline-danger" data-id="${btn.data('id')}" data-url="${toggleRoute}">Inactive</button>`);
                     }
                     btn.prop('disabled', false);
+
+                    // Pending filter par approve / reject ke baad row list se hat jaye (table reload, current filters ke saath)
+                    if ($('#filter-status').val() === 'pending') {
+                        fetchStudents();
+                    }
                 },
                 error: function(xhr) {
                     btn.prop('disabled', false);
@@ -536,21 +546,26 @@
 
             Swal.fire({
                 title: 'Approve ' + ids.length + ' student(s)?',
-                text: 'Their logins and their parents\' logins will be activated and the monthly fees will be generated.',
+                text: 'You are about to approve ' + ids.length + ' student(s). Their logins and their parents\' logins will be activated and the monthly fees will be generated, unless the box below is ticked.',
                 icon: 'question',
                 showCancelButton: true,
                 confirmButtonColor: '#28a745',
                 cancelButtonColor: '#dc3545',
                 confirmButtonText: 'Yes, approve',
-                cancelButtonText: 'Cancel'
+                cancelButtonText: 'Cancel',
+                // Existing / imported students: tick = no fee rows (default OFF)
+                input: 'checkbox',
+                inputValue: 0,
+                inputPlaceholder: 'Do not generate fees (existing / imported student)'
             }).then((result) => {
                 if (!result.isConfirmed) return;
+                let skipFees = result.value === 1 ? 1 : 0;
 
                 let btn = $('#btn-approve-selected').prop('disabled', true);
                 $.ajax({
                     url: "{{ route('students.approve_bulk') }}",
                     type: 'POST',
-                    data: { ids: ids },
+                    data: { ids: ids, skip_fees: skipFees },
                     dataType: 'json',
                     success: function(res) {
                         if (res.activeCount !== undefined) $('#active-count').text(res.activeCount);
