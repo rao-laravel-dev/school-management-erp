@@ -48,30 +48,8 @@ class AccountantController extends Controller
     // ID server par banti hai (store mein bhi yahi), client ki value par bharosa nahi
     private function generateAccountantId($firstName = null, $lastName = null)
     {
-        // Naam ko upper case mein convert karein aur spaces/symbols khatam kar dein
-        // Agar first_name khali ho to default 'ACC' prefix (teacher/receptionist jaisa)
-        $first = !empty($firstName) ? strtoupper(preg_replace('/[^A-Za-z]/', '', $firstName)) : 'ACC';
-
-        // Max existing number nikalen (withTrashed) takki delete ke baad bhi ID duplicate na ho
-        $maxNumber = Accountant::withTrashed()
-            ->get(['accountant_id'])
-            ->map(function ($a) {
-                return preg_match('/(\d+)$/', (string) $a->accountant_id, $m) ? (int) $m[1] : 0;
-            })
-            ->max();
-
-        $number = $maxNumber + 1;
-        $accountantId = $first . str_pad($number, 3, '0', STR_PAD_LEFT);
-
-        // users.username sab staff mein unique hai: kisi bhi role / trashed user ka same ho to next number
-        while (User::withTrashed()->where('username', $accountantId)->exists()) {
-            $number++;
-            $accountantId = $first . str_pad($number, 3, '0', STR_PAD_LEFT);
-        }
-
-        // Final Format: FIRSTNAME + 001 (receptionist/teacher jaisa)
-        // Misal: KHAWAR + 004 = KHAWAR004
-        return $accountantId;
+        // Staff ID digits-only: 3 + 4-digit serial (30001). Names ab use nahi hote (signature purani callers ke liye)
+        return User::nextStaffId('accountant');
     }
 
     // 3. Generate ID (AJAX Request) - sirf preview, save par dobara server banata hai
@@ -83,7 +61,7 @@ class AccountantController extends Controller
     }
 
     // 4. Store Accountant
-    public function StoreAccountant(Request $request)
+    public function StoreAccountant(Request $request, $retried = false)
     {
         $validator = Validator::make($request->all(), [
             'first_name'     => 'required|string|max:255',
@@ -181,10 +159,16 @@ class AccountantController extends Controller
             ]);
 
             DB::commit();
-            return redirect()->route('accountant.index')->with('toastr-success', 'Accountant added successfully!');
+            return redirect()->route('accountant.index')->with('toastr-success', 'Accountant added successfully! ID: ' . $accountantId);
         } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
-            // Do saves ek saath: doosre ko next free ID naye submit par milti hai
+            // Do saves ek saath: ek baar next free ID ke saath dobara try, phir bhi clash ho to message
             DB::rollBack();
+            if (!$retried) {
+                if ($photoName) {
+                    $this->imageService->delete($photoName, 'uploads/accountant_images'); // retry photo dobara upload karega
+                }
+                return $this->StoreAccountant($request, true);
+            }
             $dupMsg = 'Another staff record was saved with the same Staff ID or email at the same time. Please click Save again.';
             if ($request->ajax()) {
                 return response()->json(['success' => false, 'message' => $dupMsg], 422);

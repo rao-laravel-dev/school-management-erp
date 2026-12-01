@@ -48,7 +48,7 @@
                 </div>
                 <div class="col-md-3 offset-md-1 text-end d-flex align-items-center justify-content-end gap-1">
                     <input type="text" id="scan-input" class="form-control form-control-sm kiosk-scan-input"
-                        placeholder="Scan / Roll No / Adm No"
+                        placeholder="Scan / Roll No / Adm No / Staff ID"
                         autocomplete="off" autofocus>
                     <button type="button" class="btn btn-sm kiosk-camera-btn" title="Scan with camera"
                         data-bs-toggle="modal" data-bs-target="#qrScannerModal">

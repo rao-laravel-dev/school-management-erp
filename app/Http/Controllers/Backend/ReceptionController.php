@@ -79,27 +79,8 @@ class ReceptionController extends Controller
 
     public function generateReceptionistId($firstName = null)
     {
-        // Agar first_name khali ho to default 'REC' lag jaye
-        $prefix = !empty($firstName) ? strtoupper(preg_replace('/[^A-Za-z]/', '', $firstName)) : 'REC';
-
-        // Max existing number (withTrashed) takki trash ke baad bhi ID repeat na ho (teacher/accountant jaisa)
-        $maxNumber = (int) Receptionist::withTrashed()
-            ->get(['receptionist_id'])
-            ->map(function ($r) {
-                return preg_match('/(\d+)$/', (string) $r->receptionist_id, $m) ? (int) $m[1] : 0;
-            })
-            ->max();
-
-        $number = $maxNumber + 1;
-        $receptionistId = $prefix . str_pad($number, 3, '0', STR_PAD_LEFT);
-
-        // users.username sab staff mein unique hai: kisi bhi role / trashed user ka same ho to next number
-        while (User::withTrashed()->where('username', $receptionistId)->exists()) {
-            $number++;
-            $receptionistId = $prefix . str_pad($number, 3, '0', STR_PAD_LEFT);
-        }
-
-        return $receptionistId;
+        // Staff ID digits-only: 2 + 4-digit serial (20001). $firstName ab use nahi hota (signature purani callers ke liye)
+        return User::nextStaffId('receptionist');
     }
 
     public function getReceptionistId(Request $request)
@@ -133,7 +114,7 @@ class ReceptionController extends Controller
         ]);
     }
 
-    public function StoreReceptionist(Request $request)
+    public function StoreReceptionist(Request $request, $retried = false)
     {
         // Form Validation
         $validator = Validator::make($request->all(), [
@@ -250,8 +231,14 @@ class ReceptionController extends Controller
             // Consistent Toastr Response Key
             return redirect()->route('receptionist.index')->with('toastr-success', 'Receptionist profile created successfully! ID: ' . $receptionistId);
         } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
-            // Do saves ek saath: doosre ko next free ID naye submit par milti hai
+            // Do saves ek saath: ek baar next free ID ke saath dobara try, phir bhi clash ho to message
             DB::rollBack();
+            if (!empty($photoName)) {
+                $this->imageService->delete($photoName, 'uploads/receptionist_images'); // rollback ke baad upload hui photo hata do
+            }
+            if (!$retried) {
+                return $this->StoreReceptionist($request, true);
+            }
             return back()->with('error', 'Another staff record was saved with the same Staff ID or email at the same time. Please click Save again.')->withInput();
         } catch (\Exception $e) {
             DB::rollBack();

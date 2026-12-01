@@ -784,7 +784,7 @@ class AttendanceController extends Controller
             }
         }
 
-        // STEP 2: Staff ka Employee ID (jaisa TEACH001 / KHAWAR004) — manual type ke liye, saare staff roles
+        // STEP 2: Staff ka Employee ID (digits-only, jaisa 10001 teacher / 20001 receptionist / 30001 accountant / 40001 librarian) — manual type ke liye, saare staff roles
         // users.username = staff ID hota hai (unique). Sirf active user (status 1), non-trashed profile wala staff
         // (profile na ho ya trashed ho to whereHas fail = seeder/trashed users scan nahi honge; librarian profile abhi nahi, T123)
         $staffUser = User::role(['teacher', 'receptionist', 'accountant', 'librarian'])

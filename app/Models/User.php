@@ -119,6 +119,38 @@ class User extends Authenticatable
         };
     }
 
+    // Staff ID = role digit + 4-digit serial (5 digits, e.g. 10001). Student roll no is always 7 digits, so no clash in Scan Attendance
+    public const STAFF_ID_ROLE_DIGIT = ['teacher' => 1, 'receptionist' => 2, 'accountant' => 3, 'librarian' => 4];
+
+    // Next free staff ID for a role. Call inside the Store* transaction; users.username is unique, so a race ends in a unique error (callers retry once)
+    public static function nextStaffId(string $role): string
+    {
+        $digit = self::STAFF_ID_ROLE_DIGIT[$role] ?? null;
+        if ($digit === null) {
+            throw new \InvalidArgumentException("No staff ID role digit for '{$role}'.");
+        }
+
+        // max serial of this role digit, including soft-deleted users
+        $maxSerial = (int) static::withTrashed()
+            ->where('username', 'REGEXP', '^' . $digit . '[0-9]{4}$')
+            ->selectRaw('MAX(CAST(SUBSTRING(username, 2) AS UNSIGNED)) as max_serial')
+            ->value('max_serial');
+
+        $serial = $maxSerial + 1;
+        do {
+            if ($serial > 9999) {
+                throw new \Exception("Staff ID range for {$role} is full (9999).");
+            }
+            $id = $digit . str_pad((string) $serial, 4, '0', STR_PAD_LEFT);
+            $serial++;
+            // never equal to any username (student / parent / staff) or any roll no
+            $taken = static::withTrashed()->where('username', $id)->exists()
+                || Enrollment::withTrashed()->where('roll_no', $id)->exists();
+        } while ($taken);
+
+        return $id;
+    }
+
     // Superadmin = hidden system owner (Gate::before, login never blocked)
     public function isSuperAdmin(): bool
     {

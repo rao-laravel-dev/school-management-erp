@@ -61,32 +61,10 @@ class LibrarianController extends Controller
     // End Method
 
 
-    // ID server par banti hai: FIRSTNAME + 3-digit counter (withTrashed max + 1)
-    // users.username sab staff mein unique hai, isliye kisi bhi user ka username ho to counter aage
+    // ID server par banti hai: digits-only 4 + 4-digit serial (40001). $firstName ab use nahi hota (signature purani callers ke liye)
     private function generateLibrarianId($firstName = null)
     {
-        $prefix = !empty($firstName) ? strtoupper(preg_replace('/[^A-Za-z]/', '', $firstName)) : '';
-        if ($prefix === '') {
-            $prefix = 'LIB';
-        }
-
-        $maxNumber = (int) Librarian::withTrashed()
-            ->get(['librarian_id'])
-            ->map(function ($l) {
-                return preg_match('/(\d+)$/', (string) $l->librarian_id, $m) ? (int) $m[1] : 0;
-            })
-            ->max();
-
-        $number = $maxNumber + 1;
-        $librarianId = $prefix . str_pad($number, 3, '0', STR_PAD_LEFT);
-
-        // Teacher/accountant/receptionist ka same username ho to clash se bachne ke liye next number
-        while (User::withTrashed()->where('username', $librarianId)->exists()) {
-            $number++;
-            $librarianId = $prefix . str_pad($number, 3, '0', STR_PAD_LEFT);
-        }
-
-        return $librarianId;
+        return User::nextStaffId('librarian');
     }
     // End Method
 
@@ -123,7 +101,7 @@ class LibrarianController extends Controller
 
 
     // Save Librarian (users + librarians + bank + salary ek transaction mein)
-    public function StoreLibrarian(StoreLibrarianRequest $request)
+    public function StoreLibrarian(StoreLibrarianRequest $request, $retried = false)
     {
         $data = $request->validated();
 
@@ -180,6 +158,15 @@ class LibrarianController extends Controller
 
                 return $librarianId;
             });
+        } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
+            // Do saves ek saath: ek baar next free ID ke saath dobara try (photo retry mein dobara upload hoti hai)
+            if ($photoName) {
+                $this->imageService->delete($photoName, self::PHOTO_FOLDER);
+            }
+            if (!$retried) {
+                return $this->StoreLibrarian($request, true);
+            }
+            return back()->withInput()->with('toastr-error', 'Another staff record was saved with the same Staff ID or email at the same time. Please click Save again.');
         } catch (\Exception $e) {
             // Transaction rollback ho chuka; upload hui photo bhi hata dein
             if ($photoName) {

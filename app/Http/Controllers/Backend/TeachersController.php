@@ -81,27 +81,8 @@ class TeachersController extends Controller
     // Function ko update karein takki woh argument handle kar sake
     public function generateTeacherId($firstName = null)
     {
-        // Agar first_name khali hai, toh default 'TCH' prefix rakhein (NEW hata dein)
-        $prefix = !empty($firstName) ? strtoupper(preg_replace('/[^A-Za-z]/', '', $firstName)) : 'TCH';
-
-        // Max existing number nikalen (withTrashed) takki delete ke baad bhi ID duplicate na ho
-        $maxNumber = Teacher::withTrashed()
-            ->get(['teacher_id'])
-            ->map(function ($t) {
-                return preg_match('/^[A-Z]+(\d+)$/', $t->teacher_id, $m) ? (int) $m[1] : 0;
-            })
-            ->max();
-
-        $number = $maxNumber + 1;
-        $teacherId = $prefix . str_pad($number, 3, '0', STR_PAD_LEFT);
-
-        // users.username sab staff mein unique hai: kisi bhi role / trashed user ka same ho to next number
-        while (User::withTrashed()->where('username', $teacherId)->exists()) {
-            $number++;
-            $teacherId = $prefix . str_pad($number, 3, '0', STR_PAD_LEFT);
-        }
-
-        return $teacherId;
+        // Staff ID digits-only: 1 + 4-digit serial (10001). $firstName ab use nahi hota (signature purani callers ke liye)
+        return User::nextStaffId('teacher');
     }
 
 
@@ -117,7 +98,7 @@ class TeachersController extends Controller
 
 
     // 4. Save Teacher Profile (Complete Transaction Process)
-    public function StoreTeacher(Request $request)
+    public function StoreTeacher(Request $request, $retried = false)
     {
         $validator = Validator::make($request->all(), [
             'first_name'         => 'required|string|max:255',
@@ -220,8 +201,14 @@ class TeachersController extends Controller
             return redirect()->route('teacher.index')
                 ->with('toastr-success', 'Teacher profile created successfully! ID: ' . $teacherId);
         } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
-            // Do saves ek saath: doosre ko next free ID naye submit par milti hai
+            // Do saves ek saath: ek baar next free ID ke saath dobara try, phir bhi clash ho to message
             DB::rollBack();
+            if (!empty($photoName)) {
+                $this->imageService->delete($photoName, 'teacher_images'); // rollback ke baad upload hui photo hata do
+            }
+            if (!$retried) {
+                return $this->StoreTeacher($request, true);
+            }
             return back()->withInput()->with('toastr-error', 'Another staff record was saved with the same Staff ID or email at the same time. Please click Save again.');
         } catch (\Exception $e) {
             DB::rollBack();

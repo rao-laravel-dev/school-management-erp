@@ -131,7 +131,7 @@ class StaffIdCardTemplateController extends Controller
 
         // Unsaved sample teacher; role + profile relations are preset so staff_code / photo_url / getOrCreateQrCode() never query or insert
         $teacher = (new \App\Models\Teacher)->forceFill([
-            'teacher_id' => 'TCH-0001', 'department' => 'Science', 'father_name' => 'Ahmed Khan', 'mother_name' => 'Sara Khan',
+            'teacher_id' => '10001', 'department' => 'Science', 'father_name' => 'Ahmed Khan', 'mother_name' => 'Sara Khan',
             'phone' => '0300-1234567', 'dob' => '1990-03-21', 'joining_date' => '2020-08-01', 'address' => 'House 12, Main Street, City',
         ]);
         $staff = (new \App\Models\User)->forceFill(['id' => 1, 'name' => 'Rao Imran']);
