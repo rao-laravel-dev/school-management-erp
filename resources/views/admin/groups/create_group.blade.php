@@ -119,9 +119,7 @@
 
     // Validation Errors Notification
     @if($errors->any())
-        @foreach($errors->all() as $error)
-            toastr.error("{{ $error }}", 'Validation Error!');
-        @endforeach
+        toastr.error(@json($errors->first()), 'Validation Error!'); // sirf pehla error, ek hi toastr
     @endif
 </script>
 @endpush

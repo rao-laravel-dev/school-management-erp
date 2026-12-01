@@ -182,10 +182,10 @@
             </a>
             <ul class="{{ $open ? 'mm-show' : '' }}">
                 <li class="{{ request()->routeIs('classes.*') ? 'mm-active' : '' }}"><a href="{{ route('classes.index') }}"><i class='bx bx-radio-circle'></i>Manage Class</a></li>
-                <li class="{{ request()->routeIs('sections.*') ? 'mm-active' : '' }}"><a href="{{ route('sections.create') }}"><i class='bx bx-radio-circle'></i>Manage Section</a></li>
-                <li class="{{ request()->routeIs('groups.*') ? 'mm-active' : '' }}"><a href="{{ route('groups.create') }}"><i class='bx bx-radio-circle'></i>Manage Group</a></li>
-                <li class="{{ request()->routeIs('subjects.*') ? 'mm-active' : '' }}"><a href="{{ route('subjects.create') }}"><i class='bx bx-radio-circle'></i>Manage Subject</a></li>
-                <li class="{{ request()->routeIs('school-class-subjects.*') ? 'mm-active' : '' }}"><a href="{{ route('school-class-subjects.assign') }}"><i class='bx bx-radio-circle'></i>Manage Class-Subject</a></li>
+                <li class="{{ request()->routeIs('sections.*') ? 'mm-active' : '' }}"><a href="{{ route('sections.index') }}"><i class='bx bx-radio-circle'></i>Manage Section</a></li>
+                <li class="{{ request()->routeIs('groups.*') ? 'mm-active' : '' }}"><a href="{{ route('groups.index') }}"><i class='bx bx-radio-circle'></i>Manage Group</a></li>
+                <li class="{{ request()->routeIs('subjects.*') ? 'mm-active' : '' }}"><a href="{{ route('subjects.index') }}"><i class='bx bx-radio-circle'></i>Manage Subject</a></li>
+                <li class="{{ request()->routeIs('school-class-subjects.*') ? 'mm-active' : '' }}"><a href="{{ route('school-class-subjects.index') }}"><i class='bx bx-radio-circle'></i>Manage Class-Subject</a></li>
                 <li class="{{ request()->routeIs('academic_years.*') ? 'mm-active' : '' }}"><a href="{{ route('academic_years.index') }}"><i class='bx bx-radio-circle'></i>Manage Academic Year</a></li>
 
                 @if(auth()->user()->can('access-class-timetable') || auth()->user()->can('access-teacher-timetable'))

@@ -1,19 +1,11 @@
 @extends($current_layout)
 @section('content')
 
-<div class="page-breadcrumb d-none d-sm-flex align-items-center mb-3">
-    <div class="breadcrumb-title pe-3">Academic</div>
-    <div class="ps-3">
-        <nav aria-label="breadcrumb">
-            <ol class="breadcrumb mb-0 p-0">
-                <li class="breadcrumb-item">
-                    <a href="{{ route('dashboard') }}"><i class="bx bx-home-alt"></i></a>
-                </li>
-                <li class="breadcrumb-item active" aria-current="page">Class Subjects Assignment</li>
-            </ol>
-        </nav>
-    </div>
-</div>
+{{-- Breadcrumb --}}
+<x-breadcrumb :items="[
+    ['label' => 'Academic', 'url' => '#'],
+    ['label' => 'Class Subjects', 'url' => route('school-class-subjects.index')],
+]" />
 
 <!-- Status Cards & Add Button Row -->
 <div class="row g-3 mb-4 align-items-center">
@@ -66,9 +58,9 @@
     </div>
 
     <div class="col-12 col-xl-3 text-xl-end text-start">
-        <a href="{{ route('school-class-subjects.assign') }}" class="btn btn-primary px-4 shadow-sm w-100-sm">
-            <i class='bx bx-plus'></i> Assign Subjects
-        </a>
+        <button type="button" class="btn btn-sm btn-success px-3" data-bs-toggle="modal" data-bs-target="#addClassSubjectModal" title="Assign Subjects">
+            <i class='bx bx-plus-circle'></i><span class="btn-text ms-1">Assign Subjects</span>
+        </button>
     </div>
 </div>
 
@@ -76,8 +68,8 @@
     <div class="col-xl">
         <div class="card radius-10">
             <div class="card-header d-flex justify-content-between align-items-center bg-transparent">
-                <h5 class="mb-0">Class-Wise Subjects List</h5>
-                <span class="badge bg-primary">Configured: {{ $classes->count() }}</span>
+                <h5 class="mb-0">Class Subject List</h5>
+                <span class="badge bg-primary">Records: {{ $classes->count() }}</span>
             </div>
             <div class="card-body">
                 <div class="table-responsive">
@@ -92,7 +84,7 @@
                             </tr>
                         </thead>
                         <tbody>
-                            @forelse($classes as $key => $item)
+                            @foreach($classes as $key => $item)
                             <tr>
                                 <td>{{ $key + 1 }}</td>
                                 <td>
@@ -127,9 +119,10 @@
                                 </td>
                                 <td>
                                     <div class="d-flex gap-2">
-                                        <a href="{{ route('school-class-subjects.edit', $item->id) }}" class="btn btn-sm btn-outline-primary" title="Edit Assignment">
+                                        <button type="button" class="btn btn-sm btn-outline-primary edit-btn"
+                                            data-url="{{ route('school-class-subjects.edit', $item->id) }}" title="Edit Assignment">
                                             <i class="bx bx-edit"></i>
-                                        </a>
+                                        </button>
 
                                         @can('manage-academics')
                                         <a href="{{ route('school-class-subjects.delete', $item->id) }}" class="btn btn-sm btn-outline-danger" id="delete" title="Remove Assignment">
@@ -139,11 +132,7 @@
                                     </div>
                                 </td>
                             </tr>
-                            @empty
-                            <tr>
-                                <td colspan="5" class="text-center text-muted">No mappings or configuration found.</td>
-                            </tr>
-                            @endforelse
+                            @endforeach
                         </tbody>
                     </table>
                 </div>
@@ -151,6 +140,8 @@
         </div>
     </div>
 </div>
+
+@include('admin.school_class_subject.modals')
 
 @endsection
 
@@ -161,9 +152,152 @@
         if (!$.fn.DataTable.isDataTable('#example')) {
             $('#example').DataTable({
                 "pageLength": 10,
-                "ordering": true
+                "ordering": true,
+                "order": [], // server order (newest first) rakho
+                "language": { "emptyTable": "No class subjects found." }
             });
         }
+
+        // --- ADD / EDIT MODALS (AJAX, same pattern as Classes) ---
+        function ajaxErrorMessage(xhr) {
+            if (xhr.status === 419) return 'Session expired. Please reload the page and try again.';
+            if (xhr.status === 403) return 'You are not allowed to do this.';
+            if (xhr.responseJSON && xhr.responseJSON.message) return xhr.responseJSON.message;
+            return 'Something went wrong! (' + xhr.status + ')';
+        }
+
+        // error key 'subject_codes.12' -> input name subject_codes[12]; array fields: class_id -> class_id[]
+        function fieldFor(form, key) {
+            let parts = key.split('.');
+            // plain key jiska checkbox box ho (subject_ids): error box ke neeche, pehle checkbox ke sath nahi
+            let box = form.find('[data-field="' + key + '"]').first();
+            if (parts.length === 1 && box.length) return box;
+            let name = parts[0];
+            for (let i = 1; i < parts.length; i++) name += '[' + parts[i] + ']';
+            let input = form.find('[name="' + name + '"], [name="' + name + '[]"]').first();
+            if (input.length) return input;
+            return form.find('[data-field="' + parts[0] + '"]').first(); // checkbox box
+        }
+
+        function clearFieldErrors(form) {
+            form.find('.is-invalid').removeClass('is-invalid');
+            form.find('.border-danger').removeClass('border-danger');
+            form.find('.cs-feedback').remove();
+        }
+
+        function showFieldErrors(form, errors) {
+            clearFieldErrors(form);
+            $.each(errors, function(key, val) {
+                let field = fieldFor(form, key);
+                if (!field.length) return;
+                if (field.is('[data-field]')) {
+                    field.addClass('border-danger');
+                    field.after($('<div class="cs-feedback text-danger small"></div>').text(val[0]));
+                } else {
+                    field.addClass('is-invalid');
+                    field.after($('<div class="cs-feedback invalid-feedback"></div>').text(val[0]));
+                }
+            });
+        }
+
+        // Field change/input par us ka error hata do (checkbox box ho to us box ka)
+        $('#addClassSubjectModal, #editClassSubjectModal').on('input change', '.is-invalid', function() {
+            $(this).removeClass('is-invalid').nextAll('.cs-feedback').first().remove();
+        });
+        $('#addClassSubjectModal, #editClassSubjectModal').on('change input', '[data-field] input', function() {
+            let box = $(this).closest('[data-field]');
+            if (box.hasClass('border-danger')) {
+                box.removeClass('border-danger').next('.cs-feedback').remove();
+            }
+        });
+        $('#addClassSubjectModal, #editClassSubjectModal').on('hidden.bs.modal', function() {
+            clearFieldErrors($(this).find('form'));
+        });
+        $('#addClassSubjectModal').on('show.bs.modal', function() {
+            $('#addClassSubjectForm')[0].reset();
+        });
+
+        // Select all (Add / Edit)
+        $('#add_cs_all').on('change', function() {
+            $('.add-cs-subject').prop('checked', this.checked);
+        });
+        $('#edit_cs_all').on('change', function() {
+            $('.edit-cs-subject').prop('checked', this.checked);
+        });
+        $(document).on('change', '.add-cs-subject', function() {
+            $('#add_cs_all').prop('checked', $('.add-cs-subject:checked').length === $('.add-cs-subject').length);
+        });
+        $(document).on('change', '.edit-cs-subject', function() {
+            $('#edit_cs_all').prop('checked', $('.edit-cs-subject:checked').length === $('.edit-cs-subject').length);
+        });
+
+        function submitClassSubjectForm(form, modal) {
+            $.ajax({
+                url: form.attr('action'),
+                type: 'POST',
+                data: form.serialize(),
+                dataType: 'json',
+                success: function(res) {
+                    toastr[res.type || 'success'](res.message);
+                    $(modal).modal('hide');
+                    setTimeout(() => location.reload(), 800);
+                },
+                error: function(xhr) {
+                    if (xhr.status === 422) {
+                        let errors = xhr.responseJSON.errors;
+                        let first = '';
+                        $.each(errors, function(key, val) {
+                            if (!first) first = val[0]; // sirf pehla error, ek hi toastr
+                        });
+                        showFieldErrors(form, errors);
+                        toastr.error(first, 'Validation Error!');
+                    } else {
+                        toastr.error(ajaxErrorMessage(xhr));
+                    }
+                }
+            });
+        }
+
+        $('#addClassSubjectForm').on('submit', function(e) {
+            e.preventDefault();
+            submitClassSubjectForm($(this), '#addClassSubjectModal');
+        });
+        $('#editClassSubjectForm').on('submit', function(e) {
+            e.preventDefault();
+            submitClassSubjectForm($(this), '#editClassSubjectModal');
+        });
+
+        // --- EDIT: load data into modal ---
+        $(document).on('click', '.edit-btn', function() {
+            $.ajax({
+                url: $(this).data('url'),
+                type: 'GET',
+                dataType: 'json',
+                success: function(data) {
+                    $('#edit_cs_class_id').val(data.class.id);
+                    $('#edit_cs_group_id').val(data.group_id || '');
+                    $('#edit_cs_class_name').val(data.class.name);
+                    if (data.affected.length > 1) {
+                        $('#edit_cs_affected').text('This update also applies to: ' + data.affected.join(', ')).removeClass('d-none');
+                    } else {
+                        $('#edit_cs_affected').addClass('d-none').text('');
+                    }
+                    $('.edit-cs-subject').each(function() {
+                        $(this).prop('checked', $.inArray(parseInt($(this).val(), 10), data.assigned) !== -1);
+                    });
+                    $('.edit-cs-code').each(function() {
+                        let id = $(this).attr('id').replace('edit_cs_code_', '');
+                        $(this).val(data.codes[id] || '').attr('placeholder', data.class.subject_prefix ? 'Auto' : 'Set class prefix');
+                    });
+                    $('#edit_cs_all').prop('checked', $('.edit-cs-subject:checked').length === $('.edit-cs-subject').length && $('.edit-cs-subject').length > 0);
+                    $('#editClassSubjectForm').attr('action', "{{ url('school-class-subjects/update') }}/" + data.class.id);
+                    $('#editClassSubjectModal').modal('show');
+                },
+                error: function(xhr) {
+                    toastr.error(ajaxErrorMessage(xhr));
+                }
+            });
+        });
 
         // AJAX Status Toggle
         $(document).on('click', '.toggle-status', function(e) {

@@ -1,19 +1,11 @@
 @extends($current_layout)
 @section('content')
 
-<div class="page-breadcrumb d-none d-sm-flex align-items-center mb-3">
-    <div class="breadcrumb-title pe-3">Academic</div>
-    <div class="ps-3">
-        <nav aria-label="breadcrumb">
-            <ol class="breadcrumb mb-0 p-0">
-                <li class="breadcrumb-item">
-                    <a href="{{ route('dashboard') }}"><i class="bx bx-home-alt"></i></a>
-                </li>
-                <li class="breadcrumb-item active" aria-current="page">Section Management</li>
-            </ol>
-        </nav>
-    </div>
-</div>
+{{-- Breadcrumb --}}
+<x-breadcrumb :items="[
+    ['label' => 'Academic', 'url' => '#'],
+    ['label' => 'Sections', 'url' => route('sections.index')],
+]" />
 
 <div class="row row-cols-1 row-cols-md-2 row-cols-xl-4 mb-3 align-items-center">
 
@@ -66,9 +58,9 @@
     </div>
 
     <div class="col text-end ms-auto">
-        <a href="{{ route('sections.create') }}" class="btn btn-primary px-4 shadow-sm">
-            <i class='bx bx-plus'></i> Add New Section
-        </a>
+        <button type="button" class="btn btn-sm btn-success px-3" data-bs-toggle="modal" data-bs-target="#addSectionModal" title="Add Section">
+            <i class='bx bx-plus-circle'></i><span class="btn-text ms-1">Add Section</span>
+        </button>
     </div>
 
 </div>
@@ -94,7 +86,7 @@
                             </tr>
                         </thead>
                         <tbody>
-                            @forelse($sections as $key => $item)
+                            @foreach($sections as $key => $item)
                             <tr>
                                 <td>{{ $key + 1 }}</td>
                                 <td><small class="text-muted fw-bold">{{ $item->section_code }}</small></td>
@@ -111,9 +103,10 @@
                                 </td>
                                 <td>
                                     <div class="d-flex gap-2">
-                                        <a href="{{ route('sections.edit', $item->id) }}" class="btn btn-sm btn-outline-primary">
+                                        <button type="button" class="btn btn-sm btn-outline-primary edit-btn"
+                                            data-url="{{ route('sections.edit', $item->id) }}" title="Edit">
                                             <i class="bx bx-edit"></i>
-                                        </a>
+                                        </button>
                                         @can('manage-academics')
                                         <a href="{{ route('sections.delete', $item->id) }}" class="btn btn-sm btn-outline-danger" id="delete">
                                             <i class="bx bx-trash"></i>
@@ -122,8 +115,7 @@
                                     </div>
                                 </td>
                             </tr>
-                            @empty
-                            @endforelse
+                            @endforeach
                         </tbody>
                     </table>
                 </div>
@@ -131,6 +123,8 @@
         </div>
     </div>
 </div>
+
+@include('admin.sections.modals')
 
 @endsection
 
@@ -146,8 +140,116 @@
 
     $(document).ready(function() {
         if (!$.fn.DataTable.isDataTable('#example')) {
-            $('#example').DataTable();
+            $('#example').DataTable({
+                order: [], // server order (newest first) rakho
+                language: { emptyTable: 'No sections found.' }
+            });
         }
+
+        // --- ADD / EDIT MODALS (AJAX, same pattern as Classes) ---
+        function ajaxErrorMessage(xhr) {
+            if (xhr.status === 419) return 'Session expired. Please reload the page and try again.';
+            if (xhr.status === 403) return 'You are not allowed to do this.';
+            if (xhr.responseJSON && xhr.responseJSON.message) return xhr.responseJSON.message;
+            return 'Something went wrong! (' + xhr.status + ')';
+        }
+
+        function clearFieldErrors(form) {
+            form.find('.is-invalid').removeClass('is-invalid');
+            form.find('.invalid-feedback').remove();
+        }
+
+        function showFieldErrors(form, errors) {
+            clearFieldErrors(form);
+            $.each(errors, function(key, val) {
+                let input = form.find('[name="' + key + '"]').first();
+                if (input.length) {
+                    input.addClass('is-invalid');
+                    input.after($('<div class="invalid-feedback"></div>').text(val[0]));
+                }
+            });
+        }
+
+        // Field change/input par us ka error hata do; modal band ho to sab saaf
+        $('#addSectionModal, #editSectionModal').on('input change', '.is-invalid', function() {
+            $(this).removeClass('is-invalid').nextAll('.invalid-feedback').first().remove();
+        });
+        $('#addSectionModal, #editSectionModal').on('hidden.bs.modal', function() {
+            clearFieldErrors($(this).find('form'));
+        });
+        $('#addSectionModal').on('show.bs.modal', function() {
+            $('#addSectionForm')[0].reset();
+            $('#add_sec_code').val('');
+        });
+
+        // Section code preview (server wahi SEC-<pehla lafz> banata hai)
+        function secCode(name) {
+            let n = $.trim(name).toUpperCase();
+            return n ? 'SEC-' + n.split(' ')[0] : '';
+        }
+        $('#add_sec_name').on('input', function() {
+            $('#add_sec_code').val(secCode($(this).val())).removeClass('is-invalid').nextAll('.invalid-feedback').first().remove();
+        });
+        $('#edit_sec_name').on('input', function() {
+            $('#edit_sec_code').val(secCode($(this).val())).removeClass('is-invalid').nextAll('.invalid-feedback').first().remove();
+        });
+
+        function submitSectionForm(form, modal) {
+            $.ajax({
+                url: form.attr('action'),
+                type: 'POST',
+                data: form.serialize(),
+                dataType: 'json',
+                success: function(res) {
+                    toastr.success(res.message);
+                    $(modal).modal('hide');
+                    setTimeout(() => location.reload(), 800);
+                },
+                error: function(xhr) {
+                    if (xhr.status === 422) {
+                        let errors = xhr.responseJSON.errors;
+                        let first = '';
+                        $.each(errors, function(key, val) {
+                            if (!first) first = val[0]; // sirf pehla error, ek hi toastr
+                        });
+                        showFieldErrors(form, errors);
+                        toastr.error(first, 'Validation Error!');
+                    } else {
+                        toastr.error(ajaxErrorMessage(xhr));
+                    }
+                }
+            });
+        }
+
+        $('#addSectionForm').on('submit', function(e) {
+            e.preventDefault();
+            submitSectionForm($(this), '#addSectionModal');
+        });
+        $('#editSectionForm').on('submit', function(e) {
+            e.preventDefault();
+            submitSectionForm($(this), '#editSectionModal');
+        });
+
+        // --- EDIT: load data into modal ---
+        $(document).on('click', '.edit-btn', function() {
+            $.ajax({
+                url: $(this).data('url'),
+                type: 'GET',
+                dataType: 'json',
+                success: function(data) {
+                    $('#edit_sec_name').val(data.name);
+                    $('#edit_sec_code').val(data.section_code);
+                    $('#edit_sec_capacity').val(data.capacity);
+                    $('#edit_sec_description').val(data.description);
+                    $('#edit_sec_status').prop('checked', data.status == 1);
+                    $('#editSectionForm').attr('action', "{{ url('sections/update') }}/" + data.id);
+                    $('#editSectionModal').modal('show');
+                },
+                error: function(xhr) {
+                    toastr.error(ajaxErrorMessage(xhr));
+                }
+            });
+        });
 
         // AJAX Status Toggle
         $(document).on('click', '.toggle-status', function(e) {
@@ -174,6 +276,9 @@
                         $('#inactive-count').text(inactiveCount + 1);
                         toastr.error(res.message);
                     }
+                },
+                error: function(xhr) {
+                    toastr.error(xhr.status === 419 ? 'Session expired. Please reload the page and try again.' : (xhr.status === 403 ? 'You are not allowed to do this.' : 'Something went wrong! (' + xhr.status + ')'));
                 }
             });
         });

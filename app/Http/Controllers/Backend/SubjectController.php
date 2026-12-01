@@ -15,7 +15,7 @@ class SubjectController extends Controller
     public function AllSubject()
     {
        // Yahan variable ka naam $subjects (plural) hona chahiye
-    $subjects = Subject::with(['school_class', 'groups'])->latest()->get();
+    $subjects = Subject::with(['school_class', 'groups'])->latest('id')->get();
 
     // Class badge mein group code dikhane ke liye (id => group_code)
     $groupCodes = Group::pluck('group_code', 'id');
@@ -73,6 +73,10 @@ public function StoreSubject(Request $request)
         'status'       => $request->status ?? 0, // Bootstrap Switch fix
     ]);
 
+    if ($request->expectsJson()) {
+        return response()->json(['success' => true, 'message' => 'Subject Created Successfully!']);
+    }
+
     return redirect()->route('subjects.index')->with([
         'message' => 'Generic Subject Created Successfully!',
         'alert-type' => 'success'
@@ -84,7 +88,12 @@ public function EditSubject($id) // Ya jo bhi aapke method ka naam hai
 {
     // 1. Subject ko uski numeric ID se dhoondhein
     $subject = Subject::findOrFail($id);
-    
+
+    // AJAX: Edit modal ke liye JSON
+    if (request()->expectsJson()) {
+        return response()->json($subject);
+    }
+
     // 2. Saari active classes aur GLOBAL groups ko fetch karein (bina kisi purani relationship ke)
     $classes = SchoolClass::where('status', 1)->orderBy('numeric_name', 'ASC')->get();
     $groups = Group::where('status', 1)->orderBy('name', 'ASC')->get();
@@ -117,6 +126,10 @@ public function EditSubject($id) // Ya jo bhi aapke method ka naam hai
 
     // 3. Class/Group links yahan se nahi badalte: class_subject rows (classes, groups, marks, class-wise codes)
     // sirf Class Subjects Assignment page se manage hoti hain. Pehle yahan detach hota tha jo sab mappings mita deta tha.
+
+    if ($request->expectsJson()) {
+        return response()->json(['success' => true, 'message' => 'Subject Updated Successfully!']);
+    }
 
     // 4. Success Notification
     $notification = [

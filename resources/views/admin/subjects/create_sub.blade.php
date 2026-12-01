@@ -91,8 +91,8 @@
     $(document).ready(function() {
         // Agar koi bhi validation error ho
         @if($errors->any())
-        // Sirf aik generic message dikhayega
-        toastr.error("Please fill all required fields correctly.");
+        // Sirf pehla error, ek hi toastr
+        toastr.error(@json($errors->first()));
 
         // Debugging ke liye aap console mein errors dekh sakte hain (User ko nazar nahi aayega)
         @foreach($errors->all() as $error)

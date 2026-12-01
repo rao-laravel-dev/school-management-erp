@@ -115,9 +115,7 @@
 <script>
     $(document).ready(function() {
         @if($errors->any())
-        @foreach($errors->all() as $error)
-        toastr.error("{{ $error }}");
-        @endforeach
+        toastr.error(@json($errors->first())); // sirf pehla error, ek hi toastr
         @endif
     });
 </script>

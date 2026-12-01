@@ -1,19 +1,11 @@
 @extends($current_layout)
 @section('content')
 
-<div class="page-breadcrumb d-none d-sm-flex align-items-center mb-3">
-    <div class="breadcrumb-title pe-3">Academic</div>
-    <div class="ps-3">
-        <nav aria-label="breadcrumb">
-            <ol class="breadcrumb mb-0 p-0">
-                <li class="breadcrumb-item">
-                    <a href="{{ route('dashboard') }}"><i class="bx bx-home-alt"></i></a>
-                </li>
-                <li class="breadcrumb-item active" aria-current="page">Subject Management</li>
-            </ol>
-        </nav>
-    </div>
-</div>
+{{-- Breadcrumb --}}
+<x-breadcrumb :items="[
+    ['label' => 'Academic', 'url' => '#'],
+    ['label' => 'Subjects', 'url' => route('subjects.index')],
+]" />
 
 <!-- Status Cards & Add Button Row -->
 <div class="row row-cols-1 row-cols-md-2 row-cols-xl-4 mb-3 align-items-center">
@@ -71,9 +63,9 @@
 
     <!-- Add Button -->
     <div class="col text-end ms-auto">
-        <a href="{{ route('subjects.create') }}" class="btn btn-primary px-4 shadow-sm">
-            <i class='bx bx-plus'></i> Add New Subject
-        </a>
+        <button type="button" class="btn btn-sm btn-success px-3" data-bs-toggle="modal" data-bs-target="#addSubjectModal" title="Add Subject">
+            <i class='bx bx-plus-circle'></i><span class="btn-text ms-1">Add Subject</span>
+        </button>
     </div>
 
 </div>
@@ -99,7 +91,7 @@
                             </tr>
                         </thead>
                         <tbody>
-                            @forelse($subjects as $key => $item)
+                            @foreach($subjects as $key => $item)
                             <tr>
                                 <td>{{ $key + 1 }}</td>
 
@@ -135,9 +127,10 @@
                                 </td>
                                 <td>
                                     <div class="d-flex gap-2">
-                                        <a href="{{ route('subjects.edit', $item->id) }}" class="btn btn-sm btn-outline-primary" title="Edit">
+                                        <button type="button" class="btn btn-sm btn-outline-primary edit-btn"
+                                            data-url="{{ route('subjects.edit', $item->id) }}" title="Edit">
                                             <i class="bx bx-edit"></i>
-                                        </a>
+                                        </button>
                                         @can('manage-academics')
                                         <a href="{{ route('subjects.delete', $item->id) }}" class="btn btn-sm btn-outline-danger" id="delete" title="Delete">
                                             <i class="bx bx-trash"></i>
@@ -146,11 +139,7 @@
                                     </div>
                                 </td>
                             </tr>
-                            @empty
-                            <tr>
-                                <td colspan="6" class="text-center text-muted">No subjects found.</td>
-                            </tr>
-                            @endforelse
+                            @endforeach
                         </tbody>
                     </table>
                 </div>
@@ -158,6 +147,8 @@
         </div>
     </div>
 </div>
+
+@include('admin.subjects.modals')
 
 @endsection
 
@@ -168,9 +159,102 @@
         if (!$.fn.DataTable.isDataTable('#example')) {
             $('#example').DataTable({
                 "pageLength": 10,
-                "ordering": true
+                "ordering": true,
+                "order": [], // server order (newest first) rakho
+                "language": { "emptyTable": "No subjects found." }
             });
         }
+
+        // --- ADD / EDIT MODALS (AJAX, same pattern as Classes) ---
+        function ajaxErrorMessage(xhr) {
+            if (xhr.status === 419) return 'Session expired. Please reload the page and try again.';
+            if (xhr.status === 403) return 'You are not allowed to do this.';
+            if (xhr.responseJSON && xhr.responseJSON.message) return xhr.responseJSON.message;
+            return 'Something went wrong! (' + xhr.status + ')';
+        }
+
+        function clearFieldErrors(form) {
+            form.find('.is-invalid').removeClass('is-invalid');
+            form.find('.invalid-feedback').remove();
+        }
+
+        function showFieldErrors(form, errors) {
+            clearFieldErrors(form);
+            $.each(errors, function(key, val) {
+                let input = form.find('[name="' + key + '"]').first();
+                if (input.length) {
+                    input.addClass('is-invalid');
+                    input.after($('<div class="invalid-feedback"></div>').text(val[0]));
+                }
+            });
+        }
+
+        // Field change/input par us ka error hata do; modal band ho to sab saaf
+        $('#addSubjectModal, #editSubjectModal').on('input change', '.is-invalid', function() {
+            $(this).removeClass('is-invalid').nextAll('.invalid-feedback').first().remove();
+        });
+        $('#addSubjectModal, #editSubjectModal').on('hidden.bs.modal', function() {
+            clearFieldErrors($(this).find('form'));
+        });
+        $('#addSubjectModal').on('show.bs.modal', function() {
+            $('#addSubjectForm')[0].reset();
+        });
+
+        function submitSubjectForm(form, modal) {
+            $.ajax({
+                url: form.attr('action'),
+                type: 'POST',
+                data: form.serialize(),
+                dataType: 'json',
+                success: function(res) {
+                    toastr.success(res.message);
+                    $(modal).modal('hide');
+                    setTimeout(() => location.reload(), 800);
+                },
+                error: function(xhr) {
+                    if (xhr.status === 422) {
+                        let errors = xhr.responseJSON.errors;
+                        let first = '';
+                        $.each(errors, function(key, val) {
+                            if (!first) first = val[0]; // sirf pehla error, ek hi toastr
+                        });
+                        showFieldErrors(form, errors);
+                        toastr.error(first, 'Validation Error!');
+                    } else {
+                        toastr.error(ajaxErrorMessage(xhr));
+                    }
+                }
+            });
+        }
+
+        $('#addSubjectForm').on('submit', function(e) {
+            e.preventDefault();
+            submitSubjectForm($(this), '#addSubjectModal');
+        });
+        $('#editSubjectForm').on('submit', function(e) {
+            e.preventDefault();
+            submitSubjectForm($(this), '#editSubjectModal');
+        });
+
+        // --- EDIT: load data into modal ---
+        $(document).on('click', '.edit-btn', function() {
+            $.ajax({
+                url: $(this).data('url'),
+                type: 'GET',
+                dataType: 'json',
+                success: function(data) {
+                    $('#edit_sub_name').val(data.name);
+                    $('#edit_sub_type').val(data.type);
+                    $('#edit_sub_description').val(data.description);
+                    $('#edit_sub_status').prop('checked', data.status == 1);
+                    $('#editSubjectForm').attr('action', "{{ url('subjects/update') }}/" + data.id);
+                    $('#editSubjectModal').modal('show');
+                },
+                error: function(xhr) {
+                    toastr.error(ajaxErrorMessage(xhr));
+                }
+            });
+        });
 
         // AJAX Status Toggle for Subjects
         $(document).on('click', '.toggle-status', function(e) {
@@ -197,8 +281,8 @@
                         toastr.error(res.message);
                     }
                 },
-                error: function() {
-                    toastr.error('Something went wrong!');
+                error: function(xhr) {
+                    toastr.error(xhr.status === 419 ? 'Session expired. Please reload the page and try again.' : (xhr.status === 403 ? 'You are not allowed to do this.' : 'Something went wrong! (' + xhr.status + ')'));
                 }
             });
         });

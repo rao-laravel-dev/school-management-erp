@@ -13,7 +13,7 @@ class GroupController extends Controller
     // 1. All Groups List (Ab class_id nahi hai, to direct data simple fetch hoga)
     public function AllGroup()
     {
-        $groups = Group::latest()->get();
+        $groups = Group::latest('id')->get();
         return view('admin.groups.index_group', compact('groups'));
     }
 
@@ -43,6 +43,10 @@ class GroupController extends Controller
             'status'      => $request->status ?? 0,
         ]);
 
+        if ($request->expectsJson()) {
+            return response()->json(['success' => true, 'message' => 'Group Created Successfully!']);
+        }
+
         return redirect()->route('groups.index')->with([
             'message' => 'Global Academic Group Created Successfully!',
             'alert-type' => 'success'
@@ -53,6 +57,10 @@ class GroupController extends Controller
     public function EditGroup($id)
     {
         $group = Group::findOrFail($id);
+        // AJAX: Edit modal ke liye JSON
+        if (request()->expectsJson()) {
+            return response()->json($group);
+        }
         return view('admin.groups.edit_group', compact('group'));
     }
 
@@ -80,8 +88,12 @@ class GroupController extends Controller
             'name'        => $request->name,
             'group_code'  => strtoupper($request->group_code),
             'description' => $request->description,
-            'status'      => $request->status ?? 1,
+            'status'      => $request->has('status') ? 1 : 0, // unchecked switch = Inactive
         ]);
+
+        if ($request->expectsJson()) {
+            return response()->json(['success' => true, 'message' => 'Group Updated Successfully!']);
+        }
 
         return redirect()->route('groups.index')->with([
             'message' => 'Academic Group Updated Successfully',

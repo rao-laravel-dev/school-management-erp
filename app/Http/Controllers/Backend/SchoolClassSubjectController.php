@@ -25,6 +25,12 @@ class SchoolClassSubjectController extends Controller
 
     private function missingPrefixResponse($names)
     {
+        // AJAX modal: 422 JSON (class field red + one toastr)
+        if (request()->expectsJson()) {
+            $msg = 'Set the Subject Code Prefix first (Manage Class) for: ' . $names->implode(', ') . '.';
+            return response()->json(['message' => $msg, 'errors' => ['class_id' => [$msg]]], 422);
+        }
+
         return redirect()->back()->withInput()->with([
             'message'    => 'Set the Subject Code Prefix first (Manage Class) for: ' . $names->implode(', ') . '.',
             'alert-type' => 'error',
@@ -36,12 +42,17 @@ class SchoolClassSubjectController extends Controller
     {
         // Yahan 'with' bhi zaroori hai taake subjects show hon
         // Aur 'orderBy' se classes sequence mein aayengi
-        $classes = SchoolClass::with('subjects')->orderBy('id', 'asc')->get();
+        $classes = SchoolClass::with('subjects')->orderBy('id', 'desc')->get(); // newest first
 
         // Badge mein group code dikhane ke liye (id => group_code)
         $groupCodes = Group::pluck('group_code', 'id');
 
-        return view('admin.school_class_subject.index_sch_cls_sub', compact('classes', 'groupCodes'));
+        // Add/Edit modals ke liye (pehle assign page ka data)
+        $addClasses = SchoolClass::where('status', 1)->orderBy('id', 'asc')->get();
+        $subjects   = Subject::where('status', 1)->get();
+        $groups     = Group::where('status', 1)->get();
+
+        return view('admin.school_class_subject.index_sch_cls_sub', compact('classes', 'groupCodes', 'addClasses', 'subjects', 'groups'));
     }
     // End Method
 
@@ -66,7 +77,10 @@ class SchoolClassSubjectController extends Controller
     $request->validate([
         'class_id'    => 'required|array',
         'subject_ids' => 'required|array',
-        'group_id'    => 'nullable', 
+        'group_id'    => 'nullable',
+    ], [
+        'class_id.required'    => 'Please select at least one class.',
+        'subject_ids.required' => 'Please select at least one subject.',
     ]);
 
     $classIds = $request->class_id;
@@ -130,6 +144,10 @@ class SchoolClassSubjectController extends Controller
     }
     });
 
+    if ($request->expectsJson()) {
+        return response()->json(['success' => true, 'type' => $added > 0 ? 'success' : 'info', 'message' => "{$added} subject(s) added, {$skipped} already assigned (skipped)"]);
+    }
+
     return redirect()->route('school-class-subjects.index')
                      ->with(['message' => "{$added} subject(s) added, {$skipped} already assigned (skipped)", 'alert-type' => $added > 0 ? 'success' : 'info']);
 }
@@ -171,6 +189,17 @@ class SchoolClassSubjectController extends Controller
     // Is class ke class-wise subject codes (subject_id => code), edit form mein dikhane ke liye
     $subjectCodes = ClassSubject::codeMapForClass((int) $id);
 
+    // AJAX: Edit modal ke liye JSON
+    if ($request->expectsJson()) {
+        return response()->json([
+            'class'    => ['id' => $class->id, 'name' => $class->name, 'subject_prefix' => $class->subject_prefix],
+            'group_id' => $groupId,
+            'assigned' => array_map('intval', $assignedSubjects),
+            'codes'    => $subjectCodes,
+            'affected' => $affectedClasses->pluck('name')->values(),
+        ]);
+    }
+
     return view('admin.school_class_subject.edit_sch_cls_sub', compact(
         'class', 'subjects', 'assignedSubjects', 'classes', 'groups', 'groupId', 'affectedClasses', 'subjectCodes'
     ));
@@ -195,6 +224,7 @@ class SchoolClassSubjectController extends Controller
         'subject_codes'   => 'nullable|array',
         'subject_codes.*' => ['nullable', 'max:10', 'regex:/^[A-Z0-9]+$/'],
     ], [
+        'subject_ids.required'  => 'Please select at least one subject.',
         'subject_codes.*.max'   => 'Subject code: max 10 characters.',
         'subject_codes.*.regex' => 'Subject code: only capital letters and digits (no dash/space).',
     ]);
@@ -290,6 +320,10 @@ class SchoolClassSubjectController extends Controller
         }
     }
     });
+
+    if ($request->expectsJson()) {
+        return response()->json(['success' => true, 'message' => 'Subjects mapping updated for all classes in this group!']);
+    }
 
     return redirect()->route('school-class-subjects.index')->with([
         'message'    => 'Subjects mapping updated for all classes in this group!',

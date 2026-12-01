@@ -94,9 +94,7 @@
     $(document).ready(function() {
         // Toastr Error Handler
         @if($errors->any())
-        @foreach($errors->all() as $error)
-        toastr.error("{{ $error }}");
-        @endforeach
+        toastr.error(@json($errors->first())); // sirf pehla error, ek hi toastr
         @endif
 
         // Real-time Preview Script for SEC- Code

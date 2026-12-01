@@ -10,8 +10,8 @@
                 </div>
                 <div class="modal-body">
                     <div class="mb-3">
-                        <label class="form-label small fw-bold">Select Class</label>
-                        <select name="school_class_id" class="form-select form-select-sm" required>
+                        <label for="add_map_class" class="form-label small fw-bold">Select Class</label>
+                        <select name="school_class_id" id="add_map_class" class="form-select form-select-sm" required>
                             <option value="">-- Choose Class --</option>
                             @foreach($classes as $class)
                             <option value="{{ $class->id }}">{{ $class->name }}</option>
@@ -60,11 +60,14 @@
                 </div>
                 <div class="modal-body">
                     <div class="mb-3">
-                        <label class="form-label small fw-bold">Class Name</label>
-                        <input type="text" class="form-control form-control-sm" value="{{ $row->name }}" disabled>
+                        <label for="edit_map_class_{{ $row->id }}" class="form-label small fw-bold">Class Name</label>
+                        <input type="text" id="edit_map_class_{{ $row->id }}" class="form-control form-control-sm" value="{{ $row->name }}" disabled>
                     </div>
                     <div class="mb-1">
                         <label class="form-label small fw-bold">Select Sections</label>
+                        @unless($classGroups->has($row->id))
+                        <small class="text-muted d-block mb-1">Group select appears after Manage Class-Subject has subjects in 2+ groups for this class.</small>
+                        @endunless
                         <div class="border p-2" style="height: 180px; overflow-y: scroll; background: #fff;">
                             @foreach($sections as $sec)
                             @php

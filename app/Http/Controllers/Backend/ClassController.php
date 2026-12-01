@@ -74,7 +74,7 @@ class ClassController extends Controller
                     $query->where('enroll_status', 1);
                 }
             }])
-            ->orderBy('numeric_name', 'ASC')
+            ->orderByDesc('id') // newest first (dropdowns elsewhere keep numeric order)
             ->get();
 
         return view('admin.classes.index_class', compact('classes'));

@@ -11,7 +11,7 @@ class SectionController extends Controller
 {
     public function AllSection()
     {
-        $sections = Section::latest()->get();
+        $sections = Section::latest('id')->get();
         return view('admin.sections.index_sec', compact('sections'));
     }
 
@@ -55,8 +55,13 @@ class SectionController extends Controller
             'section_code' => $sectionCode,
             'capacity'     => $request->capacity,
             'description' => $request->description,
-            'status'       => $request->status ?? 1, // Default active rakhna behtar ha
+            // modal (AJAX): unchecked switch = Inactive; purane form ka default active rehta hai
+            'status'       => $request->expectsJson() ? ($request->has('status') ? 1 : 0) : ($request->status ?? 1), // Default active rakhna behtar ha
         ]);
+
+        if ($request->expectsJson()) {
+            return response()->json(['success' => true, 'message' => 'Section Created Successfully!']);
+        }
 
         // 4. Toastr Response
         $notification = [
@@ -71,6 +76,10 @@ class SectionController extends Controller
     public function EditSection($id)
     {
         $section = Section::findOrFail($id);
+        // AJAX: Edit modal ke liye JSON
+        if (request()->expectsJson()) {
+            return response()->json($section);
+        }
         $classes = SchoolClass::where('status', 1)->orderBy('numeric_name', 'ASC')->get();
         return view('admin.sections.edit_sec', compact('section', 'classes'));
     }
@@ -99,8 +108,13 @@ class SectionController extends Controller
             'section_code' => $generatedCode,
             'capacity'     => $request->capacity,
             'description' => $request->description,
-            'status'       => $request->status ?? 1,
+            // modal (AJAX): unchecked switch = Inactive; purane form ka default active rehta hai
+            'status'       => $request->expectsJson() ? ($request->has('status') ? 1 : 0) : ($request->status ?? 1),
         ]);
+
+        if ($request->expectsJson()) {
+            return response()->json(['success' => true, 'message' => 'Section Updated Successfully!']);
+        }
 
         return redirect()->route('sections.index')->with([
             'message'    => 'Section Updated Successfully',

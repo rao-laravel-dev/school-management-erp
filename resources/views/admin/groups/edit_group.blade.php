@@ -87,12 +87,10 @@
 
     // Validation Errors Toastr Trigger
     @if($errors->any())
-        @foreach($errors->all() as $error)
-            toastr.error("{{ $error }}", 'Validation Error!', {
-                closeButton: true,
-                progressBar: true
-            });
-        @endforeach
+        toastr.error(@json($errors->first()), 'Validation Error!', { // sirf pehla error, ek hi toastr
+            closeButton: true,
+            progressBar: true
+        });
     @endif
 </script>
 @endpush

@@ -146,7 +146,6 @@
                     <a href="javascript:;" class="has-arrow"><i class='bx bx-radio-circle'></i>Sections</a>
                     <ul class="{{ $subOpen ? 'mm-show' : '' }}">
                         <li class="{{ request()->routeIs('sections.index', 'sections.edit') ? 'mm-active' : '' }}"><a href="{{ route('sections.index') }}"><i class='bx bx-right-arrow-alt'></i>Sections List</a></li>
-                        <li class="{{ request()->routeIs('sections.create') ? 'mm-active' : '' }}"><a href="{{ route('sections.create') }}"><i class='bx bx-right-arrow-alt'></i>Add Section</a></li>
                     </ul>
                 </li>
 
@@ -156,7 +155,6 @@
                     <a href="javascript:;" class="has-arrow"><i class='bx bx-radio-circle'></i>Groups</a>
                     <ul class="{{ $subOpen ? 'mm-show' : '' }}">
                         <li class="{{ request()->routeIs('groups.index', 'groups.edit') ? 'mm-active' : '' }}"><a href="{{ route('groups.index') }}"><i class='bx bx-right-arrow-alt'></i>Groups List</a></li>
-                        <li class="{{ request()->routeIs('groups.create') ? 'mm-active' : '' }}"><a href="{{ route('groups.create') }}"><i class='bx bx-right-arrow-alt'></i>Add Group</a></li>
                     </ul>
                 </li>
 
@@ -166,7 +164,6 @@
                     <a href="javascript:;" class="has-arrow"><i class='bx bx-radio-circle'></i>Subjects</a>
                     <ul class="{{ $subOpen ? 'mm-show' : '' }}">
                         <li class="{{ request()->routeIs('subjects.index', 'subjects.edit') ? 'mm-active' : '' }}"><a href="{{ route('subjects.index') }}"><i class='bx bx-right-arrow-alt'></i>Subjects List</a></li>
-                        <li class="{{ request()->routeIs('subjects.create') ? 'mm-active' : '' }}"><a href="{{ route('subjects.create') }}"><i class='bx bx-right-arrow-alt'></i>Add Subject</a></li>
                     </ul>
                 </li>
 
@@ -176,7 +173,6 @@
                     <a href="javascript:;" class="has-arrow"><i class='bx bx-radio-circle'></i>Class Subjects</a>
                     <ul class="{{ $subOpen ? 'mm-show' : '' }}">
                         <li class="{{ request()->routeIs('school-class-subjects.index', 'school-class-subjects.edit') ? 'mm-active' : '' }}"><a href="{{ route('school-class-subjects.index') }}"><i class='bx bx-right-arrow-alt'></i>List</a></li>
-                        <li class="{{ request()->routeIs('school-class-subjects.assign') ? 'mm-active' : '' }}"><a href="{{ route('school-class-subjects.assign') }}"><i class='bx bx-right-arrow-alt'></i>Assign New</a></li>
                     </ul>
                 </li>
 

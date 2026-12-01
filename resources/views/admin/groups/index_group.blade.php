@@ -2,19 +2,11 @@
 
 @section('content')
 
-<div class="page-breadcrumb d-none d-sm-flex align-items-center mb-3">
-    <div class="breadcrumb-title pe-3">Academic</div>
-    <div class="ps-3">
-        <nav aria-label="breadcrumb">
-            <ol class="breadcrumb mb-0 p-0">
-                <li class="breadcrumb-item">
-                    <a href="{{ route('dashboard') }}"><i class="bx bx-home-alt"></i></a>
-                </li>
-                <li class="breadcrumb-item active" aria-current="page">Global Group Management</li>
-            </ol>
-        </nav>
-    </div>
-</div>
+{{-- Breadcrumb --}}
+<x-breadcrumb :items="[
+    ['label' => 'Academic', 'url' => '#'],
+    ['label' => 'Groups', 'url' => route('groups.index')],
+]" />
 
 <div class="row row-cols-1 row-cols-md-2 row-cols-xl-4 mb-3 align-items-center">
     <div class="col">
@@ -66,9 +58,9 @@
     </div>
 
     <div class="col text-end ms-auto">
-        <a href="{{ route('groups.create') }}" class="btn btn-primary px-4 shadow-sm">
-            <i class='bx bx-plus-circle'></i> Add Global Group
-        </a>
+        <button type="button" class="btn btn-sm btn-success px-3" data-bs-toggle="modal" data-bs-target="#addGroupModal" title="Add Group">
+            <i class='bx bx-plus-circle'></i><span class="btn-text ms-1">Add Group</span>
+        </button>
     </div>
 </div>
 
@@ -76,7 +68,7 @@
     <div class="col-xl">
         <div class="card radius-10">
             <div class="card-header bg-transparent py-3">
-                <h5 class="mb-0">Global Academic Groups List</h5>
+                <h5 class="mb-0">Group List</h5>
             </div>
             <div class="card-body">
                 <div class="table-responsive">
@@ -92,7 +84,7 @@
                             </tr>
                         </thead>
                         <tbody>
-                            @forelse($groups as $key => $item)
+                            @foreach($groups as $key => $item)
                             <tr>
                                 <td>{{ $key + 1 }}</td>
                                 <td>
@@ -115,9 +107,10 @@
                                 </td>
                                 <td>
                                     <div class="d-flex gap-2">
-                                        <a href="{{ route('groups.edit', $item->id) }}" class="btn btn-sm btn-outline-primary" title="Edit">
+                                        <button type="button" class="btn btn-sm btn-outline-primary edit-btn"
+                                            data-url="{{ route('groups.edit', $item->id) }}" title="Edit">
                                             <i class="bx bx-edit"></i>
-                                        </a>
+                                        </button>
                                         @can('manage-academics')
                                         <a href="{{ route('groups.delete', $item->id) }}" class="btn btn-sm btn-outline-danger" id="delete" title="Delete">
                                             <i class="bx bx-trash"></i>
@@ -126,11 +119,7 @@
                                     </div>
                                 </td>
                             </tr>
-                            @empty
-                            <tr>
-                                <td colspan="6" class="text-center text-muted">No Global Groups Configured.</td>
-                            </tr>
-                            @endforelse
+                            @endforeach
                         </tbody>
                     </table>
                 </div>
@@ -138,6 +127,8 @@
         </div>
     </div>
 </div>
+
+@include('admin.groups.modals')
 
 @endsection
 
@@ -149,11 +140,117 @@
             $('#example').DataTable({
                 "pageLength": 10,
                 "ordering": true,
+                "order": [], // server order (newest first) rakho
                 "language": {
-                    "search": "Search Groups:"
+                    "search": "Search Groups:",
+                    "emptyTable": "No groups found."
                 }
             });
         }
+
+        // --- ADD / EDIT MODALS (AJAX, same pattern as Classes) ---
+        function ajaxErrorMessage(xhr) {
+            if (xhr.status === 419) return 'Session expired. Please reload the page and try again.';
+            if (xhr.status === 403) return 'You are not allowed to do this.';
+            if (xhr.responseJSON && xhr.responseJSON.message) return xhr.responseJSON.message;
+            return 'Something went wrong! (' + xhr.status + ')';
+        }
+
+        function clearFieldErrors(form) {
+            form.find('.is-invalid').removeClass('is-invalid');
+            form.find('.invalid-feedback').remove();
+        }
+
+        function showFieldErrors(form, errors) {
+            clearFieldErrors(form);
+            $.each(errors, function(key, val) {
+                let input = form.find('[name="' + key + '"]').first();
+                if (input.length) {
+                    input.addClass('is-invalid');
+                    input.after($('<div class="invalid-feedback"></div>').text(val[0]));
+                }
+            });
+        }
+
+        // Field change/input par us ka error hata do; modal band ho to sab saaf
+        $('#addGroupModal, #editGroupModal').on('input change', '.is-invalid', function() {
+            $(this).removeClass('is-invalid').nextAll('.invalid-feedback').first().remove();
+        });
+        $('#addGroupModal, #editGroupModal').on('hidden.bs.modal', function() {
+            clearFieldErrors($(this).find('form'));
+        });
+        $('#addGroupModal').on('show.bs.modal', function() {
+            $('#addGroupForm')[0].reset();
+            $('#add_group_code').removeData('touched');
+        });
+
+        // Group code: name se pehle 3 letters (uppercase), jab tak user code khud na badle
+        $('#add_group_code, #edit_group_code').on('input', function() {
+            $(this).data('touched', true);
+        });
+        $('#add_group_name').on('input', function() {
+            let code = $('#add_group_code');
+            if (!code.data('touched')) {
+                code.val($(this).val().replace(/[^A-Za-z0-9]/g, '').substring(0, 3).toUpperCase());
+                code.removeClass('is-invalid').nextAll('.invalid-feedback').first().remove(); // auto-fill ke baad red nahi rehna chahiye
+            }
+        });
+
+        function submitGroupForm(form, modal) {
+            $.ajax({
+                url: form.attr('action'),
+                type: 'POST',
+                data: form.serialize(),
+                dataType: 'json',
+                success: function(res) {
+                    toastr.success(res.message);
+                    $(modal).modal('hide');
+                    setTimeout(() => location.reload(), 800);
+                },
+                error: function(xhr) {
+                    if (xhr.status === 422) {
+                        let errors = xhr.responseJSON.errors;
+                        let first = '';
+                        $.each(errors, function(key, val) {
+                            if (!first) first = val[0]; // sirf pehla error, ek hi toastr
+                        });
+                        showFieldErrors(form, errors);
+                        toastr.error(first, 'Validation Error!');
+                    } else {
+                        toastr.error(ajaxErrorMessage(xhr));
+                    }
+                }
+            });
+        }
+
+        $('#addGroupForm').on('submit', function(e) {
+            e.preventDefault();
+            submitGroupForm($(this), '#addGroupModal');
+        });
+        $('#editGroupForm').on('submit', function(e) {
+            e.preventDefault();
+            submitGroupForm($(this), '#editGroupModal');
+        });
+
+        // --- EDIT: load data into modal ---
+        $(document).on('click', '.edit-btn', function() {
+            $.ajax({
+                url: $(this).data('url'),
+                type: 'GET',
+                dataType: 'json',
+                success: function(data) {
+                    $('#edit_group_name').val(data.name);
+                    $('#edit_group_code').val(data.group_code);
+                    $('#edit_group_description').val(data.description);
+                    $('#edit_group_status').prop('checked', data.status == 1);
+                    $('#editGroupForm').attr('action', "{{ url('groups/update') }}/" + data.id);
+                    $('#editGroupModal').modal('show');
+                },
+                error: function(xhr) {
+                    toastr.error(ajaxErrorMessage(xhr));
+                }
+            });
+        });
 
         // 2. AJAX Status Toggle Logic for Global Groups
         $(document).on('click', '.toggle-status', function(e) {
@@ -198,7 +295,7 @@
 
             Swal.fire({
                 title: 'Are you sure?',
-                text: "Deleting this global group will completely break the academic mappings if already assigned to classes!",
+                text: "Delete this group?",
                 icon: 'warning',
                 showCancelButton: true,
                 confirmButtonColor: '#3085d6',

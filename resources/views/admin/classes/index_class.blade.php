@@ -97,7 +97,7 @@
                             </tr>
                         </thead>
                         <tbody>
-                            @forelse($classes as $key => $item)
+                            @foreach($classes as $key => $item)
                             <tr>
                                 <td>{{ $key + 1 }}</td>
                                 <td>
@@ -147,11 +147,7 @@
                                     </div>
                                 </td>
                             </tr>
-                            @empty
-                            <tr>
-                                <td colspan="9" class="text-center text-muted">No Classes Found</td>
-                            </tr>
-                            @endforelse
+                            @endforeach
                         </tbody>
                     </table>
                 </div>
@@ -182,8 +178,18 @@
                     [10, 25, 50, 100, -1],
                     [10, 25, 50, 100, 'All']
                 ],
-                ordering: true
+                ordering: true,
+                order: [], // server order (newest first) rakho
+                language: { emptyTable: 'No classes found.' }
             });
+        }
+
+        // AJAX error text: 419 session, 403 permission, warna server message
+        function ajaxErrorMessage(xhr) {
+            if (xhr.status === 419) return 'Session expired. Please reload the page and try again.';
+            if (xhr.status === 403) return 'You are not allowed to do this.';
+            if (xhr.responseJSON && xhr.responseJSON.message) return xhr.responseJSON.message;
+            return 'Something went wrong! (' + xhr.status + ')';
         }
 
         toastr.options = {
@@ -225,6 +231,98 @@
             clearFieldErrors($(this).find('form'));
         });
 
+        // --- AUTO-FILL: Numeric -> Class Code + Subject Prefix (editable); Name -> Numeric ---
+        // Pre-primary (same as seeder): Montessori -4, Nursery -3, Prep -2, KG-1 -1, KG-2 0
+        const PRE_PRIMARY = {
+            '-4': ['MONT', 'MT'],
+            '-3': ['NUR', 'NR'],
+            '-2': ['PRP', 'PR'],
+            '-1': ['KG1', 'K1'],
+            '0': ['KG2', 'K2']
+        };
+
+        // Programmatic fill ke baad field ka red state bhi saaf
+        function setAuto(input, value) {
+            input.val(value).removeClass('is-invalid').nextAll('.invalid-feedback').first().remove();
+        }
+
+        function numericFromName(name) {
+            let n = $.trim(name).toLowerCase().replace(/\s+/g, ' ');
+            if (n === 'montessori') return -4;
+            if (n === 'nursery') return -3;
+            if (n === 'prep') return -2;
+            if (/^kg[ -]?1$/.test(n)) return -1;
+            if (/^kg[ -]?2$/.test(n)) return 0;
+            let m = n.match(/(\d+)\s*$/); // Class 4, Grade 10
+            return m ? parseInt(m[1], 10) : null;
+        }
+
+        // roll code (jaisa SchoolClass::rollCodeFromNumeric): >=1 -> 01.., -4..0 -> 91..95
+        function rollCode(n) {
+            let code = n >= 1 ? n : 95 + n;
+            return (code >= 1 && code <= 99) ? (code < 10 ? '0' + code : String(code)) : '';
+        }
+
+        // prefix: ('add' | 'edit'), onlyEmpty: edit modal mein sirf khali fields bharo
+        function fillFromNumeric(prefix, onlyEmpty) {
+            let numInput = $('#' + prefix + '_numeric_name');
+            let code = $('#' + prefix + '_class_code');
+            let pre = $('#' + prefix + '_subject_prefix');
+            let raw = $.trim(numInput.val());
+            let hint = $('#' + prefix + '_roll_hint');
+            if (raw === '' || isNaN(parseInt(raw, 10))) { hint.text(''); return; }
+            let n = parseInt(raw, 10);
+            let rc = rollCode(n);
+            hint.text(rc ? 'Roll code: ' + rc : '');
+            let c = null, p = null;
+            if (n >= 1 && n <= 99) {
+                c = String(n);
+                p = n < 10 ? '0' + n : String(n);
+            } else if (PRE_PRIMARY[String(n)]) {
+                c = PRE_PRIMARY[String(n)][0];
+                p = PRE_PRIMARY[String(n)][1];
+            }
+            if (c === null) return; // baqi values user khud likhe
+            if (!(onlyEmpty && $.trim(code.val()) !== '' ) && !code.data('touched')) setAuto(code, c);
+            if (!(onlyEmpty && $.trim(pre.val()) !== '' ) && !pre.data('touched')) setAuto(pre, p);
+        }
+
+        // user ne khud type kiya = touched (programmatic val() event nahi deta)
+        $('#add_numeric_name, #add_class_code, #add_subject_prefix, #edit_numeric_name, #edit_class_code, #edit_subject_prefix').on('input', function() {
+            $(this).data('touched', true);
+        });
+
+        $('#add_name').on('input', function() {
+            let num = $('#add_numeric_name');
+            if (!num.data('touched')) {
+                let n = numericFromName($(this).val());
+                if (n !== null) {
+                    setAuto(num, n);
+                    fillFromNumeric('add', false);
+                }
+            }
+        });
+        $('#add_numeric_name').on('input', function() { fillFromNumeric('add', false); });
+
+        // Edit: purani class ki values chup-chaap nahi badalti; sirf khali field bharta hai
+        $('#edit_name').on('input', function() {
+            let num = $('#edit_numeric_name');
+            if ($.trim(num.val()) === '') {
+                let n = numericFromName($(this).val());
+                if (n !== null) {
+                    setAuto(num, n);
+                    fillFromNumeric('edit', true);
+                }
+            }
+        });
+        $('#edit_numeric_name').on('input', function() { fillFromNumeric('edit', true); });
+
+        $('#addClassModal').on('show.bs.modal', function() {
+            $('#addClassForm')[0].reset();
+            $('#add_numeric_name, #add_class_code, #add_subject_prefix').removeData('touched');
+            $('#add_roll_hint').text('');
+        });
+
         // --- ADD CLASS ---
         $('#addClassForm').on('submit', function(e) {
             e.preventDefault();
@@ -242,14 +340,14 @@
                 error: function(xhr) {
                     if (xhr.status === 422) {
                         let errors = xhr.responseJSON.errors;
-                        let msg = "";
+                        let first = '';
                         $.each(errors, function(key, val) {
-                            msg += "• " + val[0] + "<br>";
+                            if (!first) first = val[0]; // sirf pehla error, ek hi toastr
                         });
                         showFieldErrors(form, errors);
-                        toastr.error(msg, 'Validation Error!');
+                        toastr.error(first, 'Validation Error!');
                     } else {
-                        toastr.error('Something went wrong!');
+                        toastr.error(ajaxErrorMessage(xhr));
                     }
                 }
             });
@@ -271,13 +369,15 @@
                     $('#edit_has_subjects').prop('checked', data.has_subjects == 1);
                     $('#edit_description').val(data.description);
                     $('#edit_status').prop('checked', data.status == 1);
+                    $('#edit_numeric_name, #edit_class_code, #edit_subject_prefix').removeData('touched');
+                    $('#edit_roll_hint').text(data.numeric_name !== null && data.numeric_name !== '' && rollCode(parseInt(data.numeric_name, 10)) ? 'Roll code: ' + rollCode(parseInt(data.numeric_name, 10)) : '');
 
                     // FIX: route pattern ke mutabiq sahi URL banayein
                     $('#editClassForm').attr('action', "{{ url('classes/update') }}/" + data.id);
                     $('#editClassModal').modal('show');
                 },
-                error: function() {
-                    toastr.error('Unable to load class data.');
+                error: function(xhr) {
+                    toastr.error(ajaxErrorMessage(xhr));
                 }
             });
         });
@@ -299,14 +399,14 @@
                 error: function(xhr) {
                     if (xhr.status === 422) {
                         let errors = xhr.responseJSON.errors;
-                        let msg = "";
+                        let first = '';
                         $.each(errors, function(key, val) {
-                            msg += "• " + val[0] + "<br>";
+                            if (!first) first = val[0]; // sirf pehla error, ek hi toastr
                         });
                         showFieldErrors(form, errors);
-                        toastr.error(msg, 'Validation Error!');
+                        toastr.error(first, 'Validation Error!');
                     } else {
-                        toastr.error('Something went wrong!');
+                        toastr.error(ajaxErrorMessage(xhr));
                     }
                 }
             });
@@ -336,8 +436,8 @@
                         toastr.error(response.message);
                     }
                 },
-                error: function() {
-                    toastr.error('Internal Server Error!');
+                error: function(xhr) {
+                    toastr.error(ajaxErrorMessage(xhr));
                 }
             });
         });

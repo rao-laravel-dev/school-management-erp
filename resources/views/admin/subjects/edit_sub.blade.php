@@ -93,7 +93,7 @@
 <script>
     $(document).ready(function() {
         @if($errors->any())
-            toastr.error("Please fill all required fields correctly.");
+            toastr.error(@json($errors->first())); // sirf pehla error, ek hi toastr
         @endif
     });
 </script>
