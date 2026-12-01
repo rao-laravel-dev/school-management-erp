@@ -1,4 +1,4 @@
-@forelse($receptionists as $receptionist)
+@foreach($receptionists as $receptionist)
 <tr>
     <td class="text-center align-middle">
         {{-- rounded-circle hata kar sirf rounded likha hai --}}
@@ -72,8 +72,4 @@
     </div>
 </td>
 </tr>
-@empty
-<tr>
-    <td colspan="8" class="text-center text-muted">No receptionists found.</td>
-</tr>
-@endforelse
+@endforeach

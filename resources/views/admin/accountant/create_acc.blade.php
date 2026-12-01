@@ -16,7 +16,7 @@
 
 <div class="card shadow-none border">
     <div class="card-body">
-        <form action="{{ route('accountant.store') }}" method="POST" enctype="multipart/form-data">
+        <form action="{{ route('accountant.store') }}" method="POST" enctype="multipart/form-data" autocomplete="off">
             @csrf
 
             <div class="d-flex justify-content-between align-items-center mb-4">
@@ -92,7 +92,7 @@
                 </div>
 
                 <div class="col-md-4">
-                    <label class="form-label text-secondary small fw-semibold">Photo</label>
+                    <label for="photo" class="form-label text-secondary small fw-semibold">Photo</label>
                     <div class="d-flex align-items-center gap-2">
                         <div class="flex-grow-1">
                             <input type="file" name="photo" id="photo" class="form-control form-control-sm @error('photo') is-invalid @enderror" accept="image/*" onchange="previewImage(this)">
@@ -399,7 +399,7 @@
 
                     if (xhr.status === 422) {
                         let errors = xhr.responseJSON.errors;
-                        toastr.error("Please check the highlighted fields.");
+                        toastr.error(errors[Object.keys(errors)[0]][0]); // sirf pehla error, ek hi toastr
 
                         $.each(errors, function(key, value) {
                             let field = $('[name="' + key + '"]');
@@ -425,7 +425,7 @@
                             }
                         }
                     } else {
-                        toastr.error('Server Error: ' + xhr.status);
+                        toastr.error(xhr.status === 419 ? 'Session expired. Please reload the page and try again.' : (xhr.status === 403 ? 'You are not allowed to do this.' : 'Server Error: ' + xhr.status));
                     }
                 }
             });

@@ -1,4 +1,4 @@
-@forelse($teachers as $teacher)
+@foreach($teachers as $teacher)
 <tr>
     <td class="text-center align-middle">
     @php
@@ -67,11 +67,7 @@
     </div>
 </td>
 </tr>
-@empty
-<tr>
-    <td colspan="7" class="text-center">No teachers found.</td>
-</tr>
-@endforelse
+@endforeach
 
 <div class="modal fade" id="teacherDetailsModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg">

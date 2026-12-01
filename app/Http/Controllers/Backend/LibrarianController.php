@@ -43,7 +43,7 @@ class LibrarianController extends Controller
     // List All Librarians
     public function AllLibrarian()
     {
-        $librarians = Librarian::with('user')->latest()->get();
+        $librarians = Librarian::with('user')->latest('id')->get();
 
         return view('admin.librarians.index', compact('librarians'));
     }

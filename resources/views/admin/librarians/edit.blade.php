@@ -46,7 +46,7 @@
 
         // Non-AJAX fallback (JS fail ho to normal submit ke errors)
         @if($errors->any())
-            toastr.error("Please check the highlighted fields.", "Validation Error");
+            toastr.error(@json($errors->first()), "Validation Error");
         @elseif(session('toastr-error'))
             toastr.error(@json(session('toastr-error')), "Error");
         @endif
@@ -100,10 +100,10 @@
                         $.each(xhr.responseJSON.errors, function(key, value) {
                             setFieldError(key, value[0]);
                         });
-                        toastr.error("Please check the highlighted fields.");
+                        toastr.error(xhr.responseJSON.errors[Object.keys(xhr.responseJSON.errors)[0]][0]); // sirf pehla error, ek hi toastr
                         focusFirstError();
                     } else {
-                        toastr.error(xhr.responseJSON && xhr.responseJSON.message ? xhr.responseJSON.message : 'Server Error: ' + xhr.status);
+                        toastr.error(xhr.status === 419 ? 'Session expired. Please reload the page and try again.' : (xhr.status === 403 ? 'You are not allowed to do this.' : (xhr.responseJSON && xhr.responseJSON.message ? xhr.responseJSON.message : 'Server Error: ' + xhr.status)));
                     }
                 }
             });

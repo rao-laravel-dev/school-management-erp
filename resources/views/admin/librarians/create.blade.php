@@ -10,7 +10,7 @@
 
 <div class="card shadow-none border">
     <div class="card-body">
-        <form action="{{ route('librarians.store') }}" method="POST" enctype="multipart/form-data" novalidate>
+        <form action="{{ route('librarians.store') }}" method="POST" enctype="multipart/form-data" novalidate autocomplete="off">
             @csrf
 
             <div class="d-flex justify-content-between align-items-center mb-4">
@@ -67,7 +67,7 @@
 
         // Validation fail hone par ek hi clean toast, warna server error
         @if($errors->any())
-            toastr.error("Please check the highlighted fields.", "Validation Error", {
+            toastr.error(@json($errors->first()), "Validation Error", {
                 "closeButton": true,
                 "progressBar": true,
                 "positionClass": "toast-top-right",

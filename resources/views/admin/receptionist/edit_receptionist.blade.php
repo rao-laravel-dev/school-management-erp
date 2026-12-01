@@ -129,7 +129,7 @@
 
                 {{-- Photo Block with Live Saved State Rendering --}}
                 <div class="col-md-4">
-                    <label class="form-label text-secondary small fw-semibold">Photo</label>
+                    <label for="photo" class="form-label text-secondary small fw-semibold">Photo</label>
                     <div class="d-flex align-items-center gap-2">
                         <div class="flex-grow-1">
                             <input type="file" name="photo" id="photo" class="form-control form-control-sm @error('photo') is-invalid @enderror" accept="image/*" onchange="previewImage(this)">
@@ -386,7 +386,7 @@
 
         // --- 2. Toastr Notifications ---
         @if($errors->any())
-        toastr.error("Please check the highlighted fields.", "Validation Error", {
+        toastr.error(@json($errors->first()), "Validation Error", {
             "closeButton": true,
             "progressBar": true,
             "positionClass": "toast-top-right"

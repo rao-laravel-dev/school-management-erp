@@ -37,7 +37,7 @@ class ReceptionController extends Controller
     $activeCount = (clone $query)->where('status', 1)->count();
     $inactiveCount = (clone $query)->whereIn('status', [0, 2])->count();
 
-    $receptionists = Receptionist::with('user')->latest()->get();
+    $receptionists = Receptionist::with('user')->latest('id')->get();
 
     return view('admin.receptionist.index_receptionist', compact(
         'receptionists', 'totalCount', 'activeCount', 'inactiveCount'

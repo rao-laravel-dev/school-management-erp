@@ -143,6 +143,8 @@
             "pageLength": 10,
             "ordering": true,
             "destroy": true, // Ye line error solve kar degi
+            "order": [], // server order (newest first) rakho
+            "language": { "emptyTable": "No receptionists found." },
             "search": { "search": new URLSearchParams(window.location.search).get('q') || '' } // header search link
         });
 

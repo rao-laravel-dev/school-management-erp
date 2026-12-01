@@ -10,7 +10,7 @@
 
 <div class="card shadow-none border">
     <div class="card-body">
-        <form action="{{ route('teacher.store') }}" method="POST" enctype="multipart/form-data">
+        <form action="{{ route('teacher.store') }}" method="POST" enctype="multipart/form-data" autocomplete="off">
             @csrf
 
             <div class="d-flex justify-content-between align-items-center mb-4">
@@ -88,7 +88,7 @@
                 </div>
 
                 <div class="col-md-4">
-                    <label class="form-label text-secondary small fw-semibold">Photo</label>
+                    <label for="photo" class="form-label text-secondary small fw-semibold">Photo</label>
                     <div class="d-flex align-items-center gap-2">
                         <div class="flex-grow-1">
                             <input type="file" name="photo" id="photo" class="form-control form-control-sm @error('photo') is-invalid @enderror" accept="image/*" onchange="previewImage(this)">
@@ -340,7 +340,7 @@
 
         // Validation fail hone par ek hi clean toast
         @if($errors->any())
-            toastr.error("Please check the highlighted fields.", "Validation Error", {
+            toastr.error(@json($errors->first()), "Validation Error", {
                 "closeButton": true,
                 "progressBar": true,
                 "positionClass": "toast-top-right",

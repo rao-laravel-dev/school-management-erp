@@ -154,6 +154,8 @@ toastr.error(@json(session('toastr-error')), 'Error!');
         $('#teacherTable').DataTable({
             "pageLength": 10,
             "ordering": true,
+            "order": [], // server order (newest first) rakho
+            "language": { "emptyTable": "No teachers found." },
             "search": { "search": new URLSearchParams(window.location.search).get('q') || '' } // header search link
         });
 

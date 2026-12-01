@@ -33,7 +33,7 @@ class AccountantController extends Controller
         // Agar aapko salary ya bank details bhi sath lane hon, to ye use karein:
         // $accountants = Accountant::with(['user', 'salary', 'bankDetails'])->latest()->get();
 
-        $accountants = Accountant::with(['user'])->latest()->get();
+        $accountants = Accountant::with(['user'])->latest('id')->get();
         return view('admin.accountant.index', compact('accountants'));
     }
 

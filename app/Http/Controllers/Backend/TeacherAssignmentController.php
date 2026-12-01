@@ -17,7 +17,7 @@ class TeacherAssignmentController extends Controller
 
     public function AllTeacherClass()
     {
-        $assignments = TeacherAssignment::with(self::RELATIONS)->latest()->get();
+        $assignments = TeacherAssignment::with(self::RELATIONS)->latest('id')->get();
 
         return view('admin.teacher_assign.index', compact('assignments'));
     }
@@ -28,7 +28,7 @@ class TeacherAssignmentController extends Controller
         $academicYears = AcademicYear::where('status', 1)->get();
         $classes       = SchoolClass::where('status', 1)->get();
         $sections      = collect();
-        $assignments   = TeacherAssignment::with(self::RELATIONS)->latest()->get();
+        $assignments   = TeacherAssignment::with(self::RELATIONS)->latest('id')->get();
 
         return view('admin.teacher_assign.create', compact('teachers', 'sections', 'academicYears', 'classes', 'assignments'));
     }
@@ -112,7 +112,7 @@ class TeacherAssignmentController extends Controller
             ->select('sections.id', 'sections.name')
             ->get();
 
-        $assignments = TeacherAssignment::with(self::RELATIONS)->latest()->get();
+        $assignments = TeacherAssignment::with(self::RELATIONS)->latest('id')->get();
 
         return view('admin.teacher_assign.create', compact('editData', 'teachers', 'academicYears', 'classes', 'sections', 'assignments'));
     }

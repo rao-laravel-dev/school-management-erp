@@ -15,7 +15,7 @@
             <div class="card-body p-4">
                 <h5 class="card-title text-primary mb-3 fw-bold">Assign Class Teacher</h5>
                 <hr />
-                <form action="{{ isset($editData) ? route('teacher.assign.update', $editData->id) : route('teacher.assign.store') }}" method="POST">
+                <form action="{{ isset($editData) ? route('teacher.assign.update', $editData->id) : route('teacher.assign.store') }}" method="POST" autocomplete="off">
                     @csrf
                     @if(isset($editData)) @method('PUT') @endif
 
@@ -47,7 +47,7 @@
 
                     <div class="mb-3">
                         <label for="section_id" class="form-label text-secondary small fw-bold">Section *</label>
-                        <select name="section_id" id="section_id" class="form-select form-select-sm">
+                        <select name="section_id" id="section_id" class="form-select form-select-sm @error('section_id') is-invalid @enderror">
                             <option value="">Select Section</option>
                             @if(isset($sections) && $sections->count() > 0)
                             @foreach($sections as $section)
@@ -165,7 +165,7 @@
         };
 
         @if($errors->any())
-        toastr.error(@json(implode('<br>', $errors->all())), 'Validation Error!');
+        toastr.error(@json($errors->first()), 'Validation Error!'); // sirf pehla error, ek hi toastr
         @endif
 
         @if(session('success'))
@@ -180,6 +180,8 @@
         $('#assignmentTable').DataTable({
             "pageLength": 10
             , "ordering": true
+            , "order": [] // server order (newest first) rakho
+            , "language": { "emptyTable": "No assignments found." }
         });
 
         // --- 3. FUNCTION: LOAD SECTIONS ---
@@ -214,6 +216,11 @@
 
         // --- 4. FUNCTION: LOAD SUBJECTS ---
 
+
+        // Red field input/select karte hi normal (error text bhi hat jata hai)
+        $(document).on('input change', '.is-invalid', function() {
+            $(this).removeClass('is-invalid').nextAll('.text-danger.small').first().remove();
+        });
 
         // --- 5. EVENT: ON CLASS CHANGE ---
         $('#class_id').on('change', function() {

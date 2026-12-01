@@ -1,4 +1,4 @@
-@forelse($accountants as $accountant)
+@foreach($accountants as $accountant)
 <tr>
     <td class="text-center align-middle">
         <img src="{{ $accountant->photo_url }}"
@@ -56,11 +56,7 @@
         </div>
     </td>
 </tr>
-@empty
-<tr>
-    <td colspan="7" class="text-center">No accountants found.</td>
-</tr>
-@endforelse
+@endforeach
 
 {{-- Accountant Details Modal --}}
 <div class="modal fade" id="accountantDetailsModal" tabindex="-1" aria-hidden="true">

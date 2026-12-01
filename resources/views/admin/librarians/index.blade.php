@@ -158,6 +158,7 @@
         $('#librarianTable').DataTable({
             "pageLength": 10,
             "ordering": true,
+            "order": [], // server order (newest first) rakho
             "language": { "emptyTable": "No librarians found." },
             "search": { "search": new URLSearchParams(window.location.search).get('q') || '' } // header search link
         });

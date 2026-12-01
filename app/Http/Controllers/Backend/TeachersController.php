@@ -32,7 +32,7 @@ class TeachersController extends Controller
     // List All Teachers
     public function AllTeacher()
     {
-        $teachers = Teacher::with('user')->latest()->get();
+        $teachers = Teacher::with('user')->latest('id')->get();
 
         // Counts calculate karein
         $totalCount = $teachers->count();

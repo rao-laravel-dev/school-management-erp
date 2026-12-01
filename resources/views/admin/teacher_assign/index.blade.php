@@ -77,6 +77,8 @@
         $('#assignmentTable').DataTable({
             "pageLength": 10
             , "ordering": true
+            , "order": [] // server order (newest first) rakho
+            , "language": { "emptyTable": "No assignments found." }
         });
     });
 
