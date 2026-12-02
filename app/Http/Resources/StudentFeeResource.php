@@ -20,7 +20,8 @@ class StudentFeeResource extends JsonResource
             'fee_type'    => $this->whenLoaded('feeType', fn () => $this->feeType->name),
             'amount'      => (float) $this->amount,
             'discount'    => (float) $this->discount,
-            'paid_amount' => (float) $this->paid_amount,
+            'paid_amount' => (float) $this->paid_amount, // settled = cash + concession (balance stays correct)
+            'concession'  => $this->whenLoaded('transactions', fn () => (float) $this->transactions->sum('discount')), // additive: part of paid_amount given as concession
             'balance'     => (float) ($this->amount - $this->discount - $this->paid_amount),
             'status'      => $this->status,
             'due_date'    => $this->due_date,

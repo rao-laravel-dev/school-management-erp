@@ -119,6 +119,7 @@ class RoleSeeder extends Seeder
             'access-concessions',           // concessions.* (discounts report)
             'manage-fee-collections',
             'manage-fee-due-dates',
+            'give-fee-concession',
             'manage-fee-vouchers',
             'access-fee-types',
             'manage-fee-types',
@@ -223,6 +224,7 @@ class RoleSeeder extends Seeder
             'access-fee-collections',       // fees.collect.index / show / receipt
             'manage-fee-collections',       // fees.collect.pay / bulk_pay / report
             'manage-fee-due-dates',         // fees.collect.extend_due_date
+            'give-fee-concession',          // Collect Fees: concession + Keep as monthly fee
             'manage-fee-vouchers',          // fees.voucher.* generate / print / cancel
             'access-staff-attendance',
             'mark-staff-attendance',
@@ -286,6 +288,7 @@ class RoleSeeder extends Seeder
             'access-profile',               // web.php staff_profile.* (own profile)
             'manage-fee-collections',       // fees.collect pay / report
             'manage-fee-due-dates',         // fees.collect.extend_due_date
+            'give-fee-concession',          // Collect Fees: concession + Keep as monthly fee
             'manage-fee-vouchers',          // fees.voucher.* generate / print / cancel
             'manage-salary-slips',          // salary_slips generate / pay
             'manage-expenses',              // expenses add / pay

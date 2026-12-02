@@ -60,7 +60,7 @@
                                 </td>
                                 <td>{{ $feeAssignment->target_label ?: '-' }}</td>
                                 <td>{{ $feeAssignment->student_fees_count }}</td>
-                                <td>{{ number_format($feeAssignment->student_fees_sum_paid_amount ?: 0, 2) }}</td>
+                                <td>{{ number_format((float) $cashByAssignment->get($feeAssignment->id, 0), 2) }}</td>
                                 @can('manage-fee-assignments')
                                 <td class="text-nowrap">
                                     <button type="button" class="btn btn-outline-primary btn-sm px-3 feeAssignmentEditBtn"

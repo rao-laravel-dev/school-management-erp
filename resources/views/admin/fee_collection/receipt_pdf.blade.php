@@ -176,7 +176,7 @@
 
     foreach ($transactions as $txn) {
     $feeDiscount = $txn->studentFee->discount ?? 0;
-    $txnDiscount = $txn->fine > 0 ? 0 : $feeDiscount; // late fee row has no discount; full fee discount, same as Collect Fees page
+    $txnDiscount = $txn->fine > 0 ? 0 : $feeDiscount + (float) $txn->discount; // late fee row has no discount; full fee discount (same as Collect Fees page) + this line's concession
 
     $rowDiscounts[$txn->id] = $txnDiscount;
     $totalDiscount += $txnDiscount;
@@ -185,7 +185,14 @@
     $totalBalance += $balanceAsOf[$txn->id] ?? 0;
     }
 
-    $copies = ['Student Copy', 'School Copy', 'Bank Copy'];
+    // old: $copies = ['Student Copy', 'School Copy', 'Bank Copy'];
+    // A receipt is issued after the school has the money: always exactly 2 copies (Student + School), any payment mode.
+    // Bank copy belongs to the fee voucher only (Billing Settings > Voucher Bank).
+    $copies = ['Student Copy', 'School Copy'];
+    // old: Bank Copy only when paid by Bank Transfer:
+    // if ($transactions->contains(fn($t) => $t->payment_method === 'bank_transfer')) {
+    //     $copies[] = 'Bank Copy';
+    // }
     $qr = DNS2D::getBarcodePNG((string) $receiptNo, 'QRCODE', 4, 4);
     @endphp
 
@@ -286,6 +293,9 @@
                 </div>
             </td>
             @endforeach
+            @if(count($copies) < 3)
+            <td></td>{{-- empty third column: each copy keeps its 1/3 width --}}
+            @endif
         </tr>
     </table>
 </body>

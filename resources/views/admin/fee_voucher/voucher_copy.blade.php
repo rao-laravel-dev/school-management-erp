@@ -181,7 +181,7 @@ $dense = $item['lineCount'] > 4;
             @endif
             @if($item['headPaid'] > 0)
             <tr>
-                <td>Less: paid</td>
+                <td>Less: paid / concession</td>
                 <td class="amt">-{{ $money($item['headPaid']) }}</td>
             </tr>
             @endif

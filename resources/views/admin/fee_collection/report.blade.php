@@ -286,7 +286,8 @@
                                         data-rows="{{ json_encode($row->detail->map(fn($f) => [
                     'fee_type' => $f->feeType->name ?? '-',
                     'amount' => number_format($f->amount, 2),
-                    'paid' => number_format($f->paid_amount, 2),
+                    'paid' => number_format($f->cash_paid, 2), // old: paid_amount (cash + concession)
+                    'concession' => number_format($f->concession_total, 2),
                     'pending' => number_format($f->pending_amount, 2),
                     'due_date' => \Carbon\Carbon::parse($f->due_date)->format('d-m-Y'),
                     'status' => $f->status == 'paid' ? 'Paid' : ($f->status == 'partial' ? 'Partial' : ($f->is_overdue ? 'Overdue' : 'Unpaid')),

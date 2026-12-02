@@ -81,8 +81,9 @@
                         <td>{{ $fee->feeType->name ?? '-' }}@if($fee->feeAssignment) - {{ $fee->feeAssignment->title }}@endif</td>
                         <td>{{ $fee->due_date->format('d-m-Y') }}</td>
                         <td>Rs. {{ number_format($fee->amount, 2) }}</td>
-                        <td>Rs. {{ number_format($fee->discount, 2) }}</td>
-                        <td>Rs. {{ number_format($fee->paid_amount, 2) }}</td>
+                        <td>Rs. {{ number_format($fee->discount, 2) }}@if($fee->concession_total > 0)<small class="d-block text-success">Concession Rs. {{ number_format($fee->concession_total, 2) }}</small>@endif</td>
+                        {{-- old: paid_amount (cash + concession); Paid shows cash --}}
+                        <td>Rs. {{ number_format($fee->cash_paid, 2) }}</td>
                         <td>Rs. {{ number_format($fee->amount - $fee->discount - $fee->paid_amount, 2) }}</td>
                         <td><span class="badge {{ $feeBadge }}">{{ ucfirst($fee->status) }}</span></td>
                     </tr>

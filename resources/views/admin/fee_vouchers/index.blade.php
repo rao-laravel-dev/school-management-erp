@@ -108,7 +108,7 @@
     <x-dashboard-stat title="Unpaid Amount" :value="'Rs ' . number_format($cards['unpaid_amount'], 2)" icon="bx bx-wallet" color="warning" spark-id="fv-spark-unpaid">
         <small class="text-secondary">{{ number_format($cards['unpaid_count']) }} voucher(s)</small>
     </x-dashboard-stat>
-    <x-dashboard-stat title="Paid Amount" :value="'Rs ' . number_format($cards['paid_amount'], 2)" icon="bx bx-check-circle" color="success" spark-id="fv-spark-paid">
+    <x-dashboard-stat title="Paid Vouchers (value)" :value="'Rs ' . number_format($cards['paid_amount'], 2)" icon="bx bx-check-circle" color="success" spark-id="fv-spark-paid">
         <small class="text-secondary">{{ number_format($cards['paid_count']) }} voucher(s)</small>
     </x-dashboard-stat>
     <x-dashboard-stat title="Cancelled" :value="number_format($cards['cancelled_count'])" icon="bx bx-x-circle" color="danger" spark-id="fv-spark-cancelled">

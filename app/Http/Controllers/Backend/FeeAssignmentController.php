@@ -12,6 +12,7 @@ use App\Models\SchoolClass;
 use App\Models\Section;
 use App\Models\Student;
 use App\Services\FeeAssignmentService;
+use App\Services\FeeVoucherService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -26,15 +27,22 @@ class FeeAssignmentController extends Controller
     {
         $feeAssignments = FeeAssignment::with(['feeType', 'academicYear'])
             ->withCount('studentFees')
-            ->withSum('studentFees', 'paid_amount')
+            // old: ->withSum('studentFees', 'paid_amount') (paid_amount = cash + concession; Collected shows cash)
             ->latest()
             ->get();
+
+        $cashByAssignment = \App\Models\Transaction::join('student_fees', 'student_fees.id', '=', 'transactions.student_fee_id')
+            ->whereIn('student_fees.fee_assignment_id', $feeAssignments->pluck('id'))
+            ->where('transactions.fine', 0)
+            ->groupBy('student_fees.fee_assignment_id')
+            ->selectRaw('student_fees.fee_assignment_id as aid, SUM(transactions.amount) as cash')
+            ->pluck('cash', 'aid');
 
         $academicYears = AcademicYear::orderByDesc('start_date')->get();
         $feeTypes      = FeeAssignment::assignableFeeTypes();
         $classes       = SchoolClass::where('status', 1)->orderBy('numeric_name', 'ASC')->get();
 
-        return view('admin.fee_assignments.index', compact('feeAssignments', 'academicYears', 'feeTypes', 'classes'));
+        return view('admin.fee_assignments.index', compact('feeAssignments', 'academicYears', 'feeTypes', 'classes', 'cashByAssignment'));
     }
     // End Method
 
@@ -134,6 +142,11 @@ class FeeAssignmentController extends Controller
                 $created += $this->feeAssignmentService->createRecurringRowsForMonth($feeAssignment, $month, $setting)['created'];
             }
         });
+
+        // New rows: an existing voucher of the same month that does not list them is refreshed (unpaid) / reactivated (cancelled)
+        if ($created > 0) {
+            app(FeeVoucherService::class)->syncWithNewRows($resolved['ids']->all());
+        }
 
         return response()->json(['message' => $created . ' fee row(s) created.']);
     }

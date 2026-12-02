@@ -549,9 +549,10 @@
                                     <tr>
                                         <td>{{ optional($fee->feeType)->name ?: '-' }}</td>
                                         <td class="text-end">{{ number_format($fee->amount, 2) }}</td>
-                                        <td class="text-end">{{ number_format($fee->discount, 2) }}</td>
+                                        <td class="text-end">{{ number_format($fee->discount, 2) }}@if($fee->concession_total > 0)<small class="d-block text-success">Conc. -{{ number_format($fee->concession_total, 2) }}</small>@endif</td>
                                         <td class="text-end">{{ number_format(max(0, $fee->amount - $fee->discount), 2) }}</td>
-                                        <td class="text-end">{{ number_format($fee->paid_amount, 2) }}</td>
+                                        {{-- old: $fee->paid_amount (= cash + concession); Paid shows cash --}}
+                                        <td class="text-end">{{ number_format($fee->cash_paid, 2) }}</td>
                                         <td>{{ $fee->due_date ? \Carbon\Carbon::parse($fee->due_date)->format('d M Y') : '-' }}</td>
                                         <td><span class="badge {{ $feeBadge }} text-capitalize">{{ $fee->status }}</span></td>
                                     </tr>
@@ -1076,6 +1077,16 @@
             $('#editDiscountPolicy, #editDiscountAmount, #editDiscountRemarks').removeClass('is-invalid').nextAll('.invalid-feedback').remove();
         }
 
+        // Fees were recalculated on the server: fetch this page again and swap only the Fee Structure Allocation card
+        function editReloadFeeAllocation() {
+            $.get(window.location.href).done(function(html) {
+                let $fresh = $('<div>').append($.parseHTML(html)).find('#edit_fee_allocation_card');
+                if ($fresh.length) {
+                    $('#edit_fee_allocation_card').replaceWith($fresh);
+                }
+            });
+        }
+
         function editDiscountSyncEmptyRow() {
             $('#editDiscountEmptyRow').toggleClass('d-none', $('.edit-discount-row').length > 0);
         }
@@ -1148,6 +1159,7 @@
                 $('#editDiscountAmountWrap').addClass('d-none');
                 editDiscountSyncEmptyRow();
                 toastr.success(res.message);
+                editReloadFeeAllocation();
             }).fail(function(xhr) {
                 let message = 'Something went wrong.';
                 if (xhr.responseJSON && xhr.responseJSON.errors) {
@@ -1202,6 +1214,7 @@
                     $row.remove();
                     editDiscountSyncEmptyRow();
                     toastr.success(res.message);
+                    editReloadFeeAllocation();
                 }).fail(function(xhr) {
                     toastr.error(xhr.responseJSON && xhr.responseJSON.message ? xhr.responseJSON.message : 'Something went wrong.');
                 });

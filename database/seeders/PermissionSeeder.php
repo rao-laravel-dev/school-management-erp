@@ -112,6 +112,7 @@ class PermissionSeeder extends Seeder
             'access-concessions',           // concessions.* discounts report (admin + accountant)
             'manage-fee-collections',
             'manage-fee-due-dates',         // fees.collect.extend_due_date (admin + accountant + receptionist)
+            'give-fee-concession',          // Collect Fees: concession + Keep as monthly fee (admin + accountant + receptionist; admin can revoke on Role Permissions)
             'manage-fee-vouchers',          // fees.voucher.* generate / print / cancel (admin + accountant + receptionist)
             'access-fee-types',
             'manage-fee-types',

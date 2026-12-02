@@ -128,6 +128,7 @@ class ConcessionController extends Controller
             ->addSelect([
                 'given'        => $this->givenSub('COALESCE(SUM(student_fees.discount), 0)', $from, $to),
                 'given_months' => $this->givenSub('COUNT(DISTINCT ' . self::MONTH_EXPR . ')', $from, $to),
+                'waived'       => $this->waivedSub($from, $to), // concession given at Collect Fees (transactions.discount)
             ])
             ->with(['discounts' => function ($q) {
                 $q->where('status', 1)->with('discountPolicy:id,name,policy_type,category_id,discount_type,discount_value,status');
@@ -200,6 +201,8 @@ class ConcessionController extends Controller
                 'months'        => $months,
                 'given'         => number_format($given, 2),
                 'given_value'   => $given, // number for the print totals row
+                'waived'        => number_format((float) $s->waived, 2),
+                'waived_value'  => round((float) $s->waived, 2),
                 'status'        => $status,
             ];
         }
@@ -226,6 +229,7 @@ class ConcessionController extends Controller
         $totals = [
             'students' => count($rows),
             'given'    => round(collect($rows)->sum('given_value'), 2),
+            'waived'   => round(collect($rows)->sum('waived_value'), 2),
         ];
 
         $year    = $filters['academic_year_id'] ? AcademicYear::find($filters['academic_year_id']) : null;
@@ -291,6 +295,26 @@ class ConcessionController extends Controller
         return $this->givenScope($q, $from, $to);
     }
 
+    // Concession given at collection per student (transactions.discount of the student's non-excluded fee rows in the period)
+    private function waivedSub(?string $from, ?string $to)
+    {
+        $q = DB::table('transactions')
+            ->join('student_fees', 'student_fees.id', '=', 'transactions.student_fee_id')
+            ->selectRaw('COALESCE(SUM(transactions.discount), 0)')
+            ->whereColumn('student_fees.student_id', 'students.id')
+            ->where('transactions.discount', '>', 0)
+            ->where('student_fees.status', '!=', 'excluded');
+
+        if ($from) {
+            $q->whereRaw(self::MONTH_EXPR . ' >= ?', [$from]);
+        }
+        if ($to) {
+            $q->whereRaw(self::MONTH_EXPR . ' <= ?', [$to]);
+        }
+
+        return $q;
+    }
+
     // Students of the filter (no select, no ordering: callers add them). Trashed students are left out (SoftDeletes).
     private function baseQuery(array $f)
     {
@@ -321,8 +345,22 @@ class ConcessionController extends Controller
         };
 
         // Listed = holds a discount now (student_discounts row) OR got a discount in the session (a removed discount stays visible)
-        $query->where(function ($w) use ($givenExists) {
-            $w->whereHas('discounts', fn($d) => $d->where('status', 1))->orWhereExists($givenExists);
+        $waivedExists = function ($sub) use ($from, $to) {
+            $sub->select(DB::raw(1))->from('transactions')
+                ->join('student_fees', 'student_fees.id', '=', 'transactions.student_fee_id')
+                ->whereColumn('student_fees.student_id', 'students.id')
+                ->where('transactions.discount', '>', 0)
+                ->where('student_fees.status', '!=', 'excluded');
+            if ($from) {
+                $sub->whereRaw(self::MONTH_EXPR . ' >= ?', [$from]);
+            }
+            if ($to) {
+                $sub->whereRaw(self::MONTH_EXPR . ' <= ?', [$to]);
+            }
+        };
+
+        $query->where(function ($w) use ($givenExists, $waivedExists) {
+            $w->whereHas('discounts', fn($d) => $d->where('status', 1))->orWhereExists($givenExists)->orWhereExists($waivedExists);
         });
 
         // Policy filter: students who hold that policy now

@@ -112,6 +112,7 @@
                         <th class="text-end">Monthly</th>
                         <th class="text-end">Months</th>
                         <th class="text-end">Given in Session</th>
+                        <th class="text-end">Waived at Collection</th>
                         <th>Status</th>
                     </tr>
                 </thead>
@@ -249,6 +250,7 @@
                 { data: 'monthly', orderable: false, className: 'text-end', render: function(d) { return concessionEsc(d); } },
                 { data: 'months', className: 'text-end', render: function(d) { return concessionEsc(d); } },
                 { data: 'given', className: 'text-end', render: function(d) { return '<span class="fw-bold">' + concessionEsc(d) + '</span>'; } },
+                { data: 'waived', orderable: false, className: 'text-end', render: function(d) { return concessionEsc(d); } },
                 {
                     data: 'status', orderable: false,
                     render: function(d) {

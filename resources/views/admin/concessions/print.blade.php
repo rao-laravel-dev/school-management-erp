@@ -69,6 +69,7 @@
                     <th class="cn-r">Monthly</th>
                     <th class="cn-r">Months</th>
                     <th class="cn-r">Given in Session</th>
+                    <th class="cn-r">Waived at Collection</th>
                     <th>Status</th>
                 </tr>
             </thead>
@@ -96,16 +97,18 @@
                     <td class="cn-r">{{ $r['monthly'] }}</td>
                     <td class="cn-r">{{ $r['months'] }}</td>
                     <td class="cn-r"><strong>{{ $r['given'] }}</strong></td>
+                    <td class="cn-r">{{ $r['waived'] }}</td>
                     <td>{{ $statusText[$r['status']] }}</td>
                 </tr>
                 @empty
-                <tr><td colspan="10" style="text-align: center;">No concessions found for this filter.</td></tr>
+                <tr><td colspan="11" style="text-align: center;">No concessions found for this filter.</td></tr>
                 @endforelse
             </tbody>
             <tfoot>
                 <tr style="font-weight: bold; background: #e9ecef;">
                     <td colspan="8" class="cn-r">Totals ({{ number_format($totals['students']) }} students)</td>
                     <td class="cn-r">{{ number_format($totals['given'], 2) }}</td>
+                    <td class="cn-r">{{ number_format($totals['waived'], 2) }}</td>
                     <td></td>
                 </tr>
             </tfoot>
