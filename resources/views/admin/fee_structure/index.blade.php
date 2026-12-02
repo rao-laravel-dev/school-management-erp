@@ -98,7 +98,7 @@
                                 <th>Frequency</th> {{-- 🔥 Naya column --}}
                                 <th>Amount</th>
                                 <th>Due Date</th>
-                                <th width="100">Action</th>
+                                <th width="140">Action</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -124,20 +124,20 @@
                                 <td>{{ number_format($fs->amount, 2) }}</td>
                                 <td>{{ \Carbon\Carbon::parse($fs->due_date)->format('d-m-Y') }}</td>
                                 <td>
-                                    @if($fs->isGeneratedForCurrentPeriod())
-                                    <span class="badge bg-secondary">Generated</span>
-                                    @else
-                                    <button type="button" class="btn btn-outline-success btn-sm btnGenerateFees" data-id="{{ $fs->id }}">
-                                        <i class="fa fa-sync"></i> Generate
+                                    {{-- Generate button removed: fees come from Billing Settings (Generate Now / auto), Approve and Assign Fee --}}
+                                    <button type="button" class="btn btn-outline-secondary btn-sm btnUngenerate"
+                                        data-id="{{ $fs->id }}"
+                                        data-label="{{ ($fs->schoolClass->name ?? '-') . ' / ' . ($fs->feeType->name ?? '-') . ' / ' . ($fs->academicYear->name ?? '-') }}"
+                                        title="Ungenerate fee rows of a month">
+                                        <i class="bx bx-eraser"></i>
                                     </button>
-                                    @endif
                                     <button type="button" class="btn btn-outline-warning btn-sm btnEditFeeStructure"
                                         data-id="{{ $fs->id }}"
                                         data-fee_type_id="{{ $fs->fee_type_id }}"
                                         data-school_class_id="{{ $fs->school_class_id }}"
                                         data-academic_year_id="{{ $fs->academic_year_id }}"
                                         data-amount="{{ $fs->amount }}"
-                                        data-due_date="{{ $fs->due_date }}">
+                                        data-due_date="{{ $fs->due_date->format('Y-m-d') }}">
                                         <i class="bx bx-edit"></i>
                                     </button>
                                     <button type="button" class="btn btn-outline-danger btn-sm delete-btn" data-id="{{ $fs->id }}">
@@ -149,6 +149,29 @@
                         </tbody>
                     </table>
                 </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{-- Ungenerate Modal: delete the payment-free fee rows of one structure + month --}}
+<div class="modal fade" id="ungenerateModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-danger">
+                <h5 class="modal-title text-white">Ungenerate Fee Rows</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-2"><strong id="ungenerateLabel"></strong></p>
+                <label class="form-label" for="ungenerateMonth">Month <span class="text-danger">*</span></label>
+                <input type="month" class="form-control form-control-sm" id="ungenerateMonth">
+                <div class="small mt-2" id="ungeneratePreview"></div>
+                <div class="small text-muted mt-2">Rows with a payment or late fee are never deleted. Unpaid vouchers of the affected students are refreshed or cancelled.</div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                <button type="button" class="btn btn-danger btn-sm" id="btnUngenerateConfirm" disabled>Ungenerate</button>
             </div>
         </div>
     </div>
@@ -243,6 +266,36 @@
                 success: function(res) {
                     toastr.success(res.message || 'Saved successfully.');
                     resetForm();
+
+                    // Amount changed and unpaid rows exist: ask before changing them (partial / paid rows are never touched)
+                    if (res.unpaid_rows > 0 && res.sync_url) {
+                        Swal.fire({
+                            title: 'Update ' + res.unpaid_rows + ' unpaid row(s) from ' + res.from_month + ' onward to Rs ' + res.amount + '?',
+                            text: 'Older unpaid months keep their old amount. Rows with a payment, paid and N/A rows stay as they are.',
+                            icon: 'question',
+                            showCancelButton: true,
+                            confirmButtonText: 'Yes, update',
+                            cancelButtonText: 'No, keep old amount'
+                        }).then(function(result) {
+                            if (!result.isConfirmed) {
+                                location.reload();
+                                return;
+                            }
+                            $.post(res.sync_url, {
+                                _token: "{{ csrf_token() }}"
+                            }).done(function(r) {
+                                toastr.success(r.message);
+                            }).fail(function() {
+                                toastr.error('Sync failed. Please try again.');
+                            }).always(function() {
+                                setTimeout(function() {
+                                    location.reload();
+                                }, 1500);
+                            });
+                        });
+                        return;
+                    }
+
                     setTimeout(function() {
                         location.reload();
                     }, 800);
@@ -311,49 +364,93 @@
                             });
                             toastr.success(res.message || 'Deleted successfully.');
                         },
-                        error: function() {
-                            toastr.error('Failed to delete. Please try again.');
+                        error: function(xhr) {
+                            // Server message (e.g. structure still has generated fee rows) pehle, warna generic
+                            const msg = xhr.responseJSON && xhr.responseJSON.message ?
+                                xhr.responseJSON.message :
+                                'Failed to delete. Please try again.';
+                            toastr.error(msg);
                         }
                     });
                 }
             });
         });
 
-        // ---------- Generate Fees Button ----------
-        // generate route POST hai: fee-structures/generate/{id} (route: fee_structures.generate)
-        $(document).on('click', '.btnGenerateFees', function() {
-            const id = $(this).data('id');
-            const $btn = $(this);
+        // ---------- Ungenerate (one structure + month) ----------
+        // preview: GET fee-structure/ungenerate-preview/{id}?month=  |  delete: POST fee-structure/ungenerate/{id}
+        const ungenerateModal = new bootstrap.Modal(document.getElementById('ungenerateModal'));
+        const $ungenMonth = $('#ungenerateMonth');
+        const $ungenPreview = $('#ungeneratePreview');
+        const $ungenConfirm = $('#btnUngenerateConfirm');
+        let ungenId = null;
+        let ungenCounts = null;
 
+        function ungenShowError(xhr, fallback) {
+            const errors = xhr.responseJSON && xhr.responseJSON.errors;
+            if (errors) {
+                const first = Object.keys(errors)[0];
+                toastr.error(errors[first][0]);
+            } else {
+                toastr.error(xhr.responseJSON && xhr.responseJSON.message ? xhr.responseJSON.message : fallback);
+            }
+        }
+
+        function loadUngenPreview() {
+            ungenCounts = null;
+            $ungenConfirm.prop('disabled', true);
+            $ungenPreview.text('');
+            if (!ungenId || !$ungenMonth.val()) {
+                return;
+            }
+            $.get("{{ route('fee_structure.ungenerate_preview', ':id') }}".replace(':id', ungenId), {
+                month: $ungenMonth.val()
+            }, function(res) {
+                ungenCounts = res;
+                $ungenPreview.text(res.total + ' fee row(s) in this month: ' + res.deletable + ' can be deleted, ' + res.skipped + ' skipped (have payments).');
+                $ungenConfirm.prop('disabled', res.deletable < 1);
+            }).fail(function(xhr) {
+                ungenShowError(xhr, 'Could not load the preview. Please try again.');
+            });
+        }
+
+        $(document).on('click', '.btnUngenerate', function() {
+            ungenId = $(this).data('id');
+            $('#ungenerateLabel').text($(this).data('label'));
+            $ungenMonth.val('{{ now()->format("Y-m") }}');
+            ungenerateModal.show();
+            loadUngenPreview();
+        });
+
+        $ungenMonth.on('change', loadUngenPreview);
+
+        $ungenConfirm.on('click', function() {
+            if (!ungenCounts) {
+                return;
+            }
             Swal.fire({
-                title: 'Generate Fees?',
-                text: "Ye is fee structure ke liye fees generate kar dega.",
-                icon: 'question',
+                title: 'Ungenerate fee rows?',
+                text: ungenCounts.deletable + ' fee row(s) will be deleted, ' + ungenCounts.skipped + ' skipped (have payments).',
+                icon: 'warning',
                 showCancelButton: true,
-                confirmButtonText: 'Yes, generate it!',
+                confirmButtonText: 'Yes, delete them',
                 cancelButtonText: 'Cancel'
             }).then((result) => {
                 if (result.isConfirmed) {
-                    $btn.prop('disabled', true);
-
+                    $ungenConfirm.prop('disabled', true);
                     $.ajax({
-                        url: "{{ url('fee-structure/generate') }}/" + id,
+                        url: "{{ route('fee_structure.ungenerate', ':id') }}".replace(':id', ungenId),
                         type: 'POST',
                         data: {
-                            _token: "{{ csrf_token() }}"
+                            _token: "{{ csrf_token() }}",
+                            month: $ungenMonth.val()
                         },
                         success: function(res) {
-                            toastr.success(res.message || 'Fees generated successfully.');
-                            setTimeout(() => location.reload(), 1000);
+                            ungenerateModal.hide();
+                            toastr.success(res.message);
                         },
                         error: function(xhr) {
-                            const msg = xhr.responseJSON && xhr.responseJSON.message ?
-                                xhr.responseJSON.message :
-                                'Failed to generate fees. Please try again.';
-                            toastr.error(msg);
-                        },
-                        complete: function() {
-                            $btn.prop('disabled', false);
+                            ungenShowError(xhr, 'Failed to ungenerate. Please try again.');
+                            loadUngenPreview();
                         }
                     });
                 }

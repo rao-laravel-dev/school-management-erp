@@ -176,8 +176,10 @@ Route::middleware(['auth'])->group(function () {
                 Route::post('/update/{id}', 'update')->name('update');
                 Route::delete('/delete/{id}', 'destroy')->name('delete');
 
-                // Ye sensitive action hai, isliye 'manage' middleware best hai
-                Route::post('/generate/{id}', 'generateFees')->name('generate');
+                // Generate route hata di (fee rows sirf BillingService se); Ungenerate = ek mahine ki payment-free rows delete
+                Route::get('/ungenerate-preview/{id}', 'ungeneratePreview')->name('ungenerate_preview'); // NEW 03-12-26
+                Route::post('/ungenerate/{id}', 'ungenerate')->name('ungenerate'); // NEW 03-12-26
+                Route::post('/sync/{id}', 'sync')->name('sync'); // NEW 03-12-26 (Round 2): unpaid rows follow the new amount
             });
         });
     });
@@ -350,6 +352,7 @@ Route::middleware(['auth'])->group(function () {
                 Route::post('/collect/bulk-pay', 'bulkPay')->name('collect.bulk_pay');
                 Route::post('/collect/{studentFee}/exclude', 'exclude')->name('collect.exclude');   // 🔥 naya
                 Route::post('/collect/{studentFee}/reassign', 'reassign')->name('collect.reassign'); // 🔥 naya
+                Route::delete('/collect/{studentFee}/delete', 'destroyRow')->name('collect.delete_row'); // NEW 03-12-26 (Ungenerate one row)
                 Route::get('/collect-report', 'report')->name('collect.report');
             });
         });
@@ -440,6 +443,7 @@ Route::middleware(['auth'])->group(function () {
                 Route::post('/update/{id}', 'update')->name('update');
                 Route::delete('/delete/{id}', 'destroy')->name('delete');
                 Route::patch('/toggle-status/{id}', 'toggleStatus')->name('toggle_status');
+                Route::post('/sync/{id}', 'sync')->name('sync'); // NEW 03-12-26 (Round 2): open rows follow the policy
             });
         });
     });

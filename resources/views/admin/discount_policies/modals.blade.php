@@ -206,6 +206,10 @@
                 success: function(response) {
                     $('#discountPolicyEdit-' + id).modal('hide');
                     toastr.success(response.message || "Updated successfully!");
+                    if (response.unpaid_rows > 0 && window.syncPolicyRows) {
+                        window.syncPolicyRows(id, response.unpaid_rows); // Swal: sync N unpaid rows?
+                        return;
+                    }
                     setTimeout(() => location.reload(), 1500);
                 },
                 error: function(xhr) {

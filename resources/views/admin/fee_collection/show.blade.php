@@ -111,10 +111,15 @@
     <div class="card-header bg-transparent d-flex align-items-center justify-content-between fee-records-header">
         <h5 class="mb-0 text-primary">Fee Records</h5>
         @if($arrears['total'] > 0)
-        <span class="badge bg-danger fs-6">
-            {{-- old: Arrears: Rs {{ number_format($arrears['total'], 2) }} --}}
-            Previous Dues: Rs {{ number_format($arrears['total'], 2) }}@if($arrears['late_fee'] > 0) (incl. late fee Rs {{ number_format($arrears['late_fee'], 2) }})@endif
-        </span>
+        <div>
+            <span class="badge bg-danger fs-6">
+                {{-- old: Arrears: Rs {{ number_format($arrears['total'], 2) }} --}}
+                Previous Dues: Rs {{ number_format($arrears['total'], 2) }}@if($arrears['late_fee'] > 0) (incl. late fee Rs {{ number_format($arrears['late_fee'], 2) }})@endif
+            </span>
+            @if($hasRowsBeforeCutoff)
+            <small class="d-block text-muted mt-1">Late fee applies only from {{ \Carbon\Carbon::parse($lateFeeFromMonth . '-01')->format('F Y') }} (Fees From Month).</small>
+            @endif
+        </div>
         @endif
         <div class="d-flex gap-2">
             @can('manage-fee-vouchers')
@@ -167,8 +172,12 @@
                             @else
                             0.00
                             @endif
+                            @if($fee->concession_total > 0)
+                            <small class="d-block text-success">Conc. -{{ number_format($fee->concession_total, 2) }}</small>
+                            @endif
                         </td>
-                        <td class="paid-cell">{{ number_format($fee->paid_amount, 2) }}</td>
+                        {{-- old: number_format($fee->paid_amount, 2): paid_amount = cash + concession, the cell shows cash only --}}
+                        <td class="paid-cell">{{ number_format($fee->cash_paid, 2) }}</td>
                         <td class="balance-cell">{{ number_format($balance, 2) }}</td>
                         <td class="status-cell">
                             @php
@@ -179,7 +188,8 @@
                         <td class="text-nowrap">
                             @if($fee->status !== 'paid')
                             <button type="button" class="btn btn-success btn-sm btnPay"
-                                data-id="{{ $fee->id }}" data-balance="{{ $balance }}" data-month="{{ $feeMonth }}">
+                                data-id="{{ $fee->id }}" data-balance="{{ $balance }}" data-month="{{ $feeMonth }}"
+                                data-keepable="{{ ($fee->feeType && $fee->feeType->frequency === 'monthly' && $fee->feeType->is_discountable) ? 1 : 0 }}">
                                 <i class="bx bx-money"></i> Collect
                             </button>
 
@@ -188,6 +198,15 @@
                                 N/A
                             </button>
                             @endif
+                            @endif
+
+                            {{-- Ungenerate: only a row with no payment / transaction / late fee --}}
+                            @if($fee->isDeletable())
+                            @can('manage-fee-collections')
+                            <button type="button" class="btn btn-outline-secondary btn-sm delete-row-btn" data-id="{{ $fee->id }}" title="Delete this fee row (Ungenerate)">
+                                <i class="bx bx-trash"></i>
+                            </button>
+                            @endcan
                             @endif
 
                             @if($fee->paid_amount > 0)
@@ -245,8 +264,15 @@
                         <td><span class="badge bg-secondary">Excluded</span></td>
                         <td>
                             <button type="button" class="btn btn-outline-success btn-sm reassign-btn" data-id="{{ $fee->id }}">
-                                <i class="bx bx-undo"></i> Reassign
+                                <i class="bx bx-undo"></i> Restore
                             </button>
+                            @if($fee->isDeletable())
+                            @can('manage-fee-collections')
+                            <button type="button" class="btn btn-outline-secondary btn-sm delete-row-btn" data-id="{{ $fee->id }}" title="Delete this fee row (Ungenerate)">
+                                <i class="bx bx-trash"></i>
+                            </button>
+                            @endcan
+                            @endif
                         </td>
                     </tr>
                     @endforeach
@@ -293,8 +319,9 @@
                         <td>{{ \Carbon\Carbon::parse($voucher->period . '-01')->format('M Y') }}</td>
                         <td>{{ $voucher->issue_date->format('d-m-Y') }}</td>
                         <td>{{ $voucher->due_date->format('d-m-Y') }}</td>
-                        <td>{{ number_format($voucher->amount_before_due, 2) }}</td>
-                        <td>{{ number_format($voucher->amount_after_due, 2) }}</td>
+                        {{-- cancelled voucher: stored amounts are old, shown muted --}}
+                        <td @if($voucher->status === 'cancelled') class="text-muted" @endif>{{ number_format($voucher->amount_before_due, 2) }}@if($voucher->status === 'cancelled')<small class="d-block">(at cancel time)</small>@endif</td>
+                        <td @if($voucher->status === 'cancelled') class="text-muted" @endif>{{ number_format($voucher->amount_after_due, 2) }}@if($voucher->status === 'cancelled')<small class="d-block">(at cancel time)</small>@endif</td>
                         <td><span class="badge {{ $voucherBadge }}">{{ ucfirst($voucher->status) }}</span></td>
                         <td class="text-nowrap">
                             @if($voucher->status !== 'cancelled')
@@ -353,7 +380,7 @@
 
 {{-- Payment Modal --}}
 <div class="modal fade" id="payModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content">
             <form id="payForm">
                 @csrf
@@ -378,6 +405,26 @@
                         <input type="number" step="0.01" class="form-control form-control-sm" id="amount" name="amount">
                         <div class="invalid-feedback" id="error-amount"></div>
                     </div>
+
+                    @can('give-fee-concession')
+                    <div class="mb-3">
+                        <label class="form-label" for="concession">Concession (Rs.)</label>
+                        <input type="number" step="0.01" min="0" value="0" class="form-control form-control-sm" id="concession" name="concession">
+                        <div class="invalid-feedback" id="error-concession"></div>
+                    </div>
+
+                    <div class="mb-3 d-none" id="concessionReasonWrap">
+                        <label class="form-label" for="concession_reason">Concession Reason <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control form-control-sm" id="concession_reason" name="concession_reason" maxlength="255">
+                        <div class="invalid-feedback" id="error-concession_reason"></div>
+                    </div>
+
+                    <div class="form-check mb-3 d-none" id="keepMonthlyWrap">
+                        <input class="form-check-input" type="checkbox" value="1" id="keep_monthly" name="keep_monthly">
+                        <label class="form-check-label" for="keep_monthly" id="keepMonthlyLabel">Keep Rs 0.00 as this student's monthly fee from next month</label>
+                        <div class="invalid-feedback" id="error-keep_monthly"></div>
+                    </div>
+                    @endcan
 
                     <div class="mb-3">
                         <label class="form-label">Payment Mode <span class="text-danger">*</span></label><br>
@@ -528,6 +575,10 @@
 
         let currentFeeId = null;
         let isBulkMode = false;
+        let payKeepable = false; // single monthly discountable row: "Keep as monthly fee" allowed
+        let payLateTotal = 0; // late fee part of the open modal (paid in cash first, never concessioned)
+        // Server (Asia/Karachi) date: new Date().toISOString() is UTC and shows yesterday after midnight
+        const todayStr = @json(today()->toDateString());
         // month (Y-m) => pending late fee amount
         const lateFees = @json($lateFees->mapWithKeys(fn($l) => [$l->month => (float) $l->amount]));
 
@@ -538,6 +589,7 @@
             isBulkMode = false;
             currentFeeId = $(this).data('id');
             const balance = parseFloat($(this).data('balance'));
+            payKeepable = parseInt($(this).data('keepable')) === 1;
             openPayModal([currentFeeId], balance, 'Collect Payment', [$(this).data('month')]);
         });
 
@@ -574,6 +626,7 @@
             if (!$checked.length) return;
 
             isBulkMode = true;
+            payKeepable = false; // Keep as monthly fee: single row only
             const ids = $checked.map(function() {
                 return $(this).val();
             }).get();
@@ -611,11 +664,26 @@
             $('#pay_fee_ids').val(ids.join(','));
             $('#pay_balance_display').text(payable.toFixed(2) + (lateTotal > 0 ? ' (incl. late fee ' + lateTotal.toFixed(2) + ')' : ''));
             $('#amount').attr('max', payable);
-            $('#pay_date').val(new Date().toISOString().split('T')[0]); // aaj ki date default
+            $('#pay_date').val(todayStr); // aaj ki date default (server / Karachi date)
+            payLateTotal = lateTotal;
+            refreshConcessionUi(); // concession fields (only rendered for give-fee-concession) back to default
             $('input[value=cash]').prop('checked', true);
             $('#bankAccountWrap').addClass('d-none');
             $('#payModal').modal('show');
         }
+
+        // Concession reason is required only when concession > 0; Keep checkbox only for one monthly discountable row
+        function refreshConcessionUi() {
+            if (!$('#concession').length) return;
+            const conc = parseFloat($('#concession').val()) || 0;
+            const cash = Math.max((parseFloat($('#amount').val()) || 0) - payLateTotal, 0);
+            $('#concessionReasonWrap').toggleClass('d-none', conc <= 0);
+            $('#keepMonthlyWrap').toggleClass('d-none', !(payKeepable && conc > 0));
+            if (!(payKeepable && conc > 0)) $('#keep_monthly').prop('checked', false);
+            $('#keepMonthlyLabel').text("Keep Rs " + cash.toFixed(2) + " as this student's monthly fee from next month");
+        }
+
+        $(document).on('input', '#amount, #concession', refreshConcessionUi);
 
         $(document).on('change', '.pay_method', function() {
             const val = $(this).val();
@@ -690,6 +758,8 @@
                             $('#error-' + field).text(messages[0]);
                             toastr.error(messages[0]);
                         });
+                    } else if (xhr.status === 403 && xhr.responseJSON && xhr.responseJSON.message) {
+                        toastr.error(xhr.responseJSON.message);
                     } else {
                         toastr.error('Something went wrong.');
                     }
@@ -744,7 +814,7 @@
             $('#extendForm').find('.invalid-feedback').text('');
             $('#extend_month').val(month);
             $('#extend_month_label').text(month);
-            $('#extend_due_date').attr('min', new Date().toISOString().split('T')[0]);
+            $('#extend_due_date').attr('min', todayStr);
             $('#extendModal').modal('show');
         });
 
@@ -812,14 +882,45 @@
             });
         });
 
+        // Ungenerate one fee row (no payment / late fee): DELETE fees/collect/{id}/delete
+        $(document).on('click', '.delete-row-btn', function() {
+            const feeId = $(this).data('id');
+
+            Swal.fire({
+                title: 'Delete this fee row?',
+                text: 'The fee row will be removed and the unpaid voucher of this student will be refreshed or cancelled.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonText: 'Yes, delete it',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    $.ajax({
+                        url: `{{ url('/fees/collect') }}/${feeId}/delete`,
+                        method: 'POST',
+                        data: {
+                            _token: '{{ csrf_token() }}',
+                            _method: 'DELETE'
+                        },
+                        success: function(res) {
+                            reloadWithToast(res.message, 300);
+                        },
+                        error: function(xhr) {
+                            toastr.error(xhr.responseJSON && xhr.responseJSON.error ? xhr.responseJSON.error : 'Something went wrong');
+                        }
+                    });
+                }
+            });
+        });
+
         $(document).on('click', '.reassign-btn', function() {
             const feeId = $(this).data('id');
 
             Swal.fire({
-                title: 'Reassign this fee?',
-                text: 'This fee will become unpaid again for this student.',
+                title: 'Restore this fee?',
+                text: 'The fee comes back as unpaid with the current structure amount and current discounts.',
                 showCancelButton: true,
-                confirmButtonText: 'Yes, Reassign'
+                confirmButtonText: 'Yes, Restore'
             }).then((result) => {
                 if (result.isConfirmed) {
                     $.ajax({

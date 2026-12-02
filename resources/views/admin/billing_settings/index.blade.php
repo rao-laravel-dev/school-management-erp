@@ -299,6 +299,13 @@
                                 <option value="{{ $m }}" {{ $m == $feeMonthDefault ? 'selected' : '' }}>{{ \Carbon\Carbon::parse($m . '-01')->format('F Y') }}</option>
                                 @endforeach
                             </select>
+                            {{-- Optional class: empty = all classes (Catch up below always runs all classes) --}}
+                            <select id="billingSettingFeesClass" class="form-select form-select-sm" aria-label="Class">
+                                <option value="">All classes</option>
+                                @foreach($schoolClasses as $class)
+                                <option value="{{ $class->id }}">{{ $class->name }}</option>
+                                @endforeach
+                            </select>
                             <button type="button" class="btn btn-success btn-sm text-nowrap billing-setting-generate" data-type="fees">Generate Now</button>
                         </div>
                         <button type="button" class="btn btn-outline-secondary btn-sm billing-setting-catch-up" data-type="fees">Catch up missed months</button>
@@ -319,6 +326,7 @@
                 <div class="alert alert-info py-2 mt-3 mb-0">
                     <i class="bx bx-info-circle"></i>
                     Running a month twice creates nothing new. One-time fees are never generated here.
+                    Use Assign Fee for one-time fees of existing students.
                 </div>
             </div>
         </div>
@@ -417,6 +425,9 @@
                 return;
             }
             const data = { academic_year_id: billingSettingYearId, type: type, month: month };
+            if (type === 'fees') {
+                data.school_class_id = $('#billingSettingFeesClass').val(); // '' = all classes
+            }
             const text = type === 'fees'
                 ? 'Student fees and fee vouchers for the selected month will be generated. Existing ones are skipped.'
                 : 'Salary slips for the selected month will be generated for active staff.';

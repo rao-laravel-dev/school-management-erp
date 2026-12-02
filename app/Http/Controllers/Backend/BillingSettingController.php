@@ -8,6 +8,7 @@ use App\Models\AcademicYear;
 use App\Models\BankAccount;
 use App\Models\BillingSetting;
 use App\Models\FeeVoucher;
+use App\Models\SchoolClass;
 use App\Models\StudentCategory;
 use App\Services\BillingService;
 use App\Services\FeeVoucherService;
@@ -63,6 +64,8 @@ class BillingSettingController extends Controller
 
         $categories   = StudentCategory::where('status', 1)->orderBy('name')->get();
         $bankAccounts = BankAccount::orderBy('bank_name')->get();
+        // Generate Now (Student Fees) Class select
+        $schoolClasses = SchoolClass::where('status', 1)->orderBy('numeric_name')->get(['id', 'name']);
         // 1Bill secrets kabhi form mein wapas nahi dikhte: sirf status (empty / saved / unreadable)
         $onebillStatus = [];
         foreach (BillingSetting::ONEBILL_SECRETS as $field) {
@@ -86,7 +89,8 @@ class BillingSettingController extends Controller
             'salaryMonthDefault',
             'categories',
             'bankAccounts',
-            'onebillStatus'
+            'onebillStatus',
+            'schoolClasses'
         ));
     }
 
@@ -181,11 +185,13 @@ class BillingSettingController extends Controller
             'academic_year_id' => 'required|exists:academic_years,id',
             'type'             => 'required|in:fees,salary',
             'month'            => 'required|date_format:Y-m',
+            'school_class_id'  => 'nullable|exists:school_class,id', // fees only: empty = all classes
         ], [
             'academic_year_id.required' => 'The Academic Year field is required.',
             'type.required'             => 'The Type field is required.',
             'month.required'            => 'The Month field is required.',
             'month.date_format'         => 'The Month field must be a valid month.',
+            'school_class_id.exists'    => 'The selected Class is invalid.',
         ]);
 
         $billingSetting = BillingSetting::with('academicYear')->where('academic_year_id', $request->academic_year_id)->first();
@@ -204,7 +210,10 @@ class BillingSettingController extends Controller
             ], 422);
         }
 
-        $row = $this->billing->runMonth($billingSetting, $request->type, $request->month);
+        // Class select sirf student fees ke liye (salary par ignore)
+        $classId = $request->type === 'fees' && $request->filled('school_class_id') ? (int) $request->school_class_id : null;
+
+        $row = $this->billing->runMonth($billingSetting, $request->type, $request->month, $classId);
 
         return response()->json(['message' => $this->resultMessage([$row])]);
     }
@@ -285,7 +294,11 @@ class BillingSettingController extends Controller
             if (count($rows) === 1 && $vNotes) {
                 $message .= ' ' . $vNotes[0];
             } else {
+                $refreshed   = array_sum(array_column($rows, 'vouchers_refreshed'));
+                $reactivated = array_sum(array_column($rows, 'vouchers_reactivated'));
+
                 $message .= ' ' . $vouchers . ' voucher' . ($vouchers === 1 ? '' : 's') . ' created';
+                $message .= ', ' . $refreshed . ' refreshed, ' . $reactivated . ' reactivated';
                 $message .= $failed > 0 ? ', ' . $failed . ' failed (see log).' : '.';
             }
         }

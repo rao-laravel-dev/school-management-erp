@@ -5,6 +5,9 @@ namespace App\Http\Controllers\Backend;
 use App\Http\Controllers\Controller;
 use App\Models\AcademicYear;
 use App\Models\BankAccount;
+use App\Models\DiscountPolicy;
+use App\Models\StudentDiscount;
+use App\Services\BillingService;
 use App\Models\FeeType;
 use App\Models\FeeVoucher;
 use App\Models\SchoolClass;
@@ -139,13 +142,15 @@ class FeeCollectionController extends Controller
             $classTeacher = $assignment->teacher ?? null;
         }
 
-        $fees = StudentFees::with('feeType', 'transactions', 'feeAssignment')
+        // 'fines' + excluded rows' 'transactions': trash (Ungenerate) button ki isDeletable() check ke liye, bina N+1
+        $fees = StudentFees::with('feeType', 'transactions', 'feeAssignment', 'fines')
+            ->withSum('transactions as concession_sum', 'discount') // Paid cell = cash, concession shown apart
             ->where('student_id', $student->id)
             ->where('status', '!=', 'excluded')
             ->orderByDesc('due_date')
             ->get();
 
-        $excludedFees = StudentFees::with('feeType', 'feeAssignment')
+        $excludedFees = StudentFees::with('feeType', 'feeAssignment', 'transactions', 'fines')
             ->where('student_id', $student->id)
             ->where('status', 'excluded')
             ->orderByDesc('due_date')
@@ -165,11 +170,17 @@ class FeeCollectionController extends Controller
             ? FeeVoucher::where('student_id', $student->id)->orderByDesc('period')->get()
             : collect();
 
+        // Hint under the Previous Dues badge: late fee starts at Fees From Month; shown only when the student has older open rows
+        $lateSetting         = $feeService->lateFeeSetting();
+        $lateFeeFromMonth    = ($lateSetting['amount'] > 0 && $lateSetting['from_month']) ? $lateSetting['from_month'] : null;
+        $hasRowsBeforeCutoff = $lateFeeFromMonth && $fees->whereIn('status', ['unpaid', 'partial'])
+            ->contains(fn($f) => $feeService->monthOf($f) < $lateFeeFromMonth);
+
         // 1Bill No column in the vouchers card only while 1Bill is enabled
         $onebillEnabled = (bool) $feeService->onebillSetting();
 
         // return view('admin.fee_collection.show', compact('student', 'fees', 'bankAccounts', 'excludedFees', 'classTeacher', 'lateFees', 'arrears', 'vouchers'));
-        return view('admin.fee_collection.show', compact('student', 'fees', 'bankAccounts', 'excludedFees', 'classTeacher', 'lateFees', 'arrears', 'vouchers', 'onebillEnabled'));
+        return view('admin.fee_collection.show', compact('student', 'fees', 'bankAccounts', 'excludedFees', 'classTeacher', 'lateFees', 'arrears', 'vouchers', 'onebillEnabled', 'lateFeeFromMonth', 'hasRowsBeforeCutoff'));
     }
 
     // Collect payment against one fee record
@@ -183,16 +194,25 @@ class FeeCollectionController extends Controller
         $month      = $feeService->monthOf($fee);
         $late       = $feeService->pendingLateFees($fee->student_id)->get($fee->student_id, collect())->get($month);
         $lateFee    = $late ? (float) $late->amount : 0.0;
-        $maxAmount  = $balance + $lateFee;
-        $minAmount  = $lateFee > 0 ? $lateFee : 0.01;
+        // Concession (give-fee-concession): paid + concession <= balance; late fee is never concessioned (paid in cash first)
+        $concession = (float) $request->input('concession', 0);
+        if ($concession > 0 && !$request->user()->can('give-fee-concession')) {
+            return response()->json(['message' => 'You are not allowed to give a concession.'], 403);
+        }
+        $maxAmount  = $balance + $lateFee - $concession;
+        $minAmount  = $lateFee > 0 ? $lateFee : ($concession > 0 ? 0 : 0.01);
 
         $validator = Validator::make($request->all(), [
-            'amount'          => "required|numeric|min:{$minAmount}|max:{$maxAmount}",
-            'payment_method'  => 'required|in:cash,cheque,bank_transfer,easypaisa,jazzcash,card',
-            'bank_account_id' => 'required_unless:payment_method,cash|nullable|exists:bank_accounts,id',
-            'reference_no'    => 'nullable|string|max:100',
-            'note'            => 'nullable|string',
-        ], $lateFee > 0 ? ['amount.min' => "Amount must cover the late fee Rs {$lateFee} first."] : []);
+            'amount'            => "required|numeric|min:{$minAmount}|max:{$maxAmount}",
+            'concession'        => "nullable|numeric|min:0|max:{$balance}",
+            'concession_reason' => $concession > 0 ? 'required|string|max:255' : 'nullable|string|max:255',
+            'keep_monthly'      => 'nullable|boolean',
+            'payment_method'    => 'required|in:cash,cheque,bank_transfer,easypaisa,jazzcash,card',
+            'bank_account_id'   => 'required_unless:payment_method,cash|nullable|exists:bank_accounts,id',
+            'reference_no'      => 'nullable|string|max:100',
+            'note'              => 'nullable|string',
+        ], ($lateFee > 0 ? ['amount.min' => "Amount must cover the late fee Rs {$lateFee} first."] : [])
+            + ['concession_reason.required' => 'Please enter the concession reason.']);
 
         if ($validator->fails()) {
             return response()->json(['errors' => $validator->errors()], 422);
@@ -203,7 +223,9 @@ class FeeCollectionController extends Controller
         $groupId     = null;
         $lateCharged = 0.0;
 
-        DB::transaction(function () use ($fee, $request, &$transaction, $feeService, $month, $lateFee, &$groupId, &$lateCharged) {
+        $keepMessage = null;
+
+        DB::transaction(function () use ($fee, $request, &$transaction, $feeService, $month, $lateFee, &$groupId, &$lateCharged, $concession, &$keepMessage) {
             if ($lateFee > 0) {
                 $lateCharged = $feeService->collectLateFees($fee->student_id, [$month], $request->only(['payment_method', 'bank_account_id', 'reference_no']), $groupId);
                 if (abs($lateCharged - $lateFee) > 0.001) {
@@ -211,13 +233,14 @@ class FeeCollectionController extends Controller
                 }
             }
 
-            $payAmount = $request->amount - $lateCharged;
-            if ($payAmount <= 0) {
+            $payAmount = $request->amount - $lateCharged; // cash for the fee itself
+            if ($payAmount <= 0 && $concession <= 0) {
                 $feeService->refreshUnpaid($fee->student_id); // late fee paid: unpaid voucher drops it
                 return; // only the late fee was paid
             }
 
-            $fee->paid_amount += $payAmount;
+            // paid_amount = cash + concession (settled); the transaction keeps cash in amount and concession in discount
+            $fee->paid_amount += $payAmount + $concession;
 
             $payable = $fee->amount - $fee->discount;
             $fee->status = $fee->paid_amount >= $payable
@@ -240,15 +263,21 @@ class FeeCollectionController extends Controller
                 'type'             => 'income',
                 'category'         => 'fee',
                 'amount'           => $payAmount,
+                'discount'         => $concession,
                 'payment_method'   => $request->payment_method,
                 'reference_no'     => $request->reference_no,
                 'transaction_date' => now(),
-                'note'             => $request->note,
+                'note'             => trim($request->note . ($concession > 0 ? ' | Concession: ' . $request->concession_reason : ''), ' |'),
             ]);
 
-            if ($bankAccountId) {
+            if ($bankAccountId && $payAmount > 0) {
                 BankAccount::where('id', $bankAccountId)
-                    ->increment('current_balance', $payAmount);
+                    ->increment('current_balance', $payAmount); // concession is not cash
+            }
+
+            // "Keep as monthly fee": custom concession for the next months (same transaction)
+            if ($request->boolean('keep_monthly')) {
+                $keepMessage = $this->keepAsMonthlyFee($fee, $payAmount, $concession, $request->concession_reason);
             }
 
             $feeService->refreshUnpaid($fee->student_id); // unpaid voucher follows the new balance
@@ -261,7 +290,7 @@ class FeeCollectionController extends Controller
         }
 
         return response()->json([
-            'message'        => 'Payment collected successfully.',
+            'message'        => $keepMessage ?: 'Payment collected successfully.',
             'paid_amount'    => number_format($fee->paid_amount, 2),
             'balance'        => number_format($fee->amount - $fee->discount - $fee->paid_amount, 2),
             'status'         => $fee->status,
@@ -297,17 +326,25 @@ class FeeCollectionController extends Controller
                 }
             }
         }
-        $maxAmount = $totalBalance + $lateTotal;
-        $minAmount = $lateTotal > 0 ? $lateTotal : 0.01;
+        // Concession (give-fee-concession): cash + concession <= total balance; late fee is paid in cash first
+        $concession = (float) $request->input('concession', 0);
+        if ($concession > 0 && !$request->user()->can('give-fee-concession')) {
+            return response()->json(['message' => 'You are not allowed to give a concession.'], 403);
+        }
+        $maxAmount = $totalBalance + $lateTotal - $concession;
+        $minAmount = $lateTotal > 0 ? $lateTotal : ($concession > 0 ? 0 : 0.01);
 
         $validator = Validator::make($request->all(), [
-            'fee_ids'         => 'required|string',
-            'amount'          => "required|numeric|min:{$minAmount}|max:{$maxAmount}",
-            'payment_method'  => 'required|in:cash,cheque,bank_transfer,easypaisa,jazzcash,card',
-            'bank_account_id' => 'required_unless:payment_method,cash|nullable|exists:bank_accounts,id',
-            'reference_no'    => 'nullable|string|max:100',
-            'note'            => 'nullable|string',
-        ], $lateTotal > 0 ? ['amount.min' => "Amount must cover the late fee Rs {$lateTotal} first."] : []);
+            'fee_ids'           => 'required|string',
+            'amount'            => "required|numeric|min:{$minAmount}|max:{$maxAmount}",
+            'concession'        => "nullable|numeric|min:0|max:{$totalBalance}",
+            'concession_reason' => $concession > 0 ? 'required|string|max:255' : 'nullable|string|max:255',
+            'payment_method'    => 'required|in:cash,cheque,bank_transfer,easypaisa,jazzcash,card',
+            'bank_account_id'   => 'required_unless:payment_method,cash|nullable|exists:bank_accounts,id',
+            'reference_no'      => 'nullable|string|max:100',
+            'note'              => 'nullable|string',
+        ], ($lateTotal > 0 ? ['amount.min' => "Amount must cover the late fee Rs {$lateTotal} first."] : [])
+            + ['concession_reason.required' => 'Please enter the concession reason.']);
 
         if ($validator->fails()) {
             return response()->json(['errors' => $validator->errors()], 422);
@@ -319,7 +356,9 @@ class FeeCollectionController extends Controller
         $groupId     = null;
         $lateCharged = 0.0;
 
-        DB::transaction(function () use ($fees, $request, $isCash, &$remaining, &$updatedFees, &$groupId, $feeService, $lateMonths, $lateTotal, &$lateCharged) {
+        $remainingConc = $concession; // concession still to spread over the rows (cash first, then concession, per row)
+
+        DB::transaction(function () use ($fees, $request, $isCash, &$remaining, &$remainingConc, &$updatedFees, &$groupId, $feeService, $lateMonths, $lateTotal, &$lateCharged) {
             // Late fee pehle: ek group id ban jata hai, fee transactions usi group mein jate hain
             foreach ($lateMonths as $studentId => $months) {
                 $lateCharged += $feeService->collectLateFees($studentId, $months, $request->only(['payment_method', 'bank_account_id', 'reference_no']), $groupId);
@@ -339,7 +378,7 @@ class FeeCollectionController extends Controller
             });
 
             foreach ($sortedFees as $fee) {
-                if ($remaining <= 0) {
+                if ($remaining <= 0 && $remainingConc <= 0) {
                     break;
                 }
 
@@ -348,9 +387,13 @@ class FeeCollectionController extends Controller
                     continue;
                 }
 
-                $payNow = min($remaining, $feeBalance);
+                $payNow  = min($remaining, $feeBalance);
+                $concNow = min($remainingConc, $feeBalance - $payNow);
+                if ($payNow <= 0 && $concNow <= 0) {
+                    continue;
+                }
 
-                $fee->paid_amount += $payNow;
+                $fee->paid_amount += $payNow + $concNow; // settled = cash + concession
 
                 $payable = $fee->amount - $fee->discount;
                 $fee->status = $fee->paid_amount >= $payable
@@ -369,10 +412,11 @@ class FeeCollectionController extends Controller
                     'type'             => 'income',
                     'category'         => 'fee',
                     'amount'           => $payNow,
+                    'discount'         => $concNow,
                     'payment_method'   => $request->payment_method,
                     'reference_no'     => $request->reference_no,
                     'transaction_date' => now(),
-                    'note'             => $request->note,
+                    'note'             => trim($request->note . ($concNow > 0 ? ' | Concession: ' . $request->concession_reason : ''), ' |'),
                 ]);
 
                 if ($groupId === null) {
@@ -384,12 +428,13 @@ class FeeCollectionController extends Controller
                     $transaction->save();
                 }
 
-                if ($bankAccountId) {
+                if ($bankAccountId && $payNow > 0) {
                     BankAccount::where('id', $bankAccountId)
-                        ->increment('current_balance', $payNow);
+                        ->increment('current_balance', $payNow); // concession is not cash
                 }
 
-                $remaining -= $payNow;
+                $remaining     -= $payNow;
+                $remainingConc -= $concNow;
 
                 $updatedFees[] = [
                     'id'          => $fee->id,
@@ -464,10 +509,93 @@ class FeeCollectionController extends Controller
                 'excluded_reason' => null,
             ]);
 
+            // Restore = current structure amount + current discounts (excluded rows have no payment)
+            app(BillingService::class)->recalcRow($fee);
+
             app(FeeVoucherService::class)->refreshUnpaid($fee->student_id); // unpaid voucher picks this row up again
         });
 
-        return response()->json(['message' => 'Fee reassigned successfully.']);
+        return response()->json(['message' => 'Fee restored successfully.']);
+    }
+    // End Method
+
+    /**
+     * "Keep as monthly fee": call inside pay()'s DB::transaction() after the row was saved.
+     * Custom Concession (fixed) for this student + fee type = A - other discounts - P, so the next months' payable = P.
+     * One student_discounts row per student + policy: ticking again updates it. Returns the toastr message.
+     */
+    private function keepAsMonthlyFee(StudentFees $fee, float $cashPaid, float $concession, ?string $reason): string
+    {
+        $fee->load('feeType', 'feeStructure', 'feeAssignment', 'student');
+        $type = $fee->feeType;
+
+        if (!request()->user()->can('give-fee-concession') || !$type || $type->frequency !== 'monthly' || !$type->is_discountable) {
+            throw ValidationException::withMessages(['keep_monthly' => 'Keep as monthly fee is only for discountable monthly fees.']);
+        }
+
+        // The row must be fully settled by this payment (cash + concession), otherwise "monthly fee P" has no meaning
+        if ($fee->status !== 'paid') {
+            throw ValidationException::withMessages(['keep_monthly' => 'Keep as monthly fee needs this fee to be fully settled by this payment.']);
+        }
+
+        $billing = app(BillingService::class);
+        $source  = $fee->feeAssignment ?: $fee->feeStructure;
+        $amount  = (float) $source->amount; // structure amount A
+
+        $policy = DiscountPolicy::firstOrCreate(
+            ['name' => DiscountPolicy::CUSTOM_CONCESSION, 'fee_type_id' => $fee->fee_type_id],
+            ['policy_type' => 'other', 'discount_type' => 'fixed', 'discount_value' => 0, 'status' => 1]
+        );
+        if (!$policy->status) {
+            throw ValidationException::withMessages(['keep_monthly' => 'The Custom Concession policy is inactive.']);
+        }
+
+        // Other (non custom) active discounts of this student for this fee type
+        $others = $billing->activeDiscounts(collect([$fee->student_id]), $source)->get($fee->student_id, collect())
+            ->reject(fn($sd) => $sd->discountPolicy->name === DiscountPolicy::CUSTOM_CONCESSION);
+        $other  = $billing->discountFor($others, $source);
+
+        $custom = round($amount - $other - $cashPaid, 2);
+        if ($custom <= 0) {
+            throw ValidationException::withMessages(['keep_monthly' => 'Monthly fee must be less than Rs ' . number_format($amount - $other, 2) . '.']);
+        }
+
+        StudentDiscount::updateOrCreate(
+            ['student_id' => $fee->student_id, 'discount_policy_id' => $policy->id],
+            ['amount' => $custom, 'status' => 1, 'remarks' => $reason, 'approved_by' => auth()->id()]
+        );
+
+        // Already generated future (unpaid) rows follow; this paid row keeps its concession
+        $billing->recalcStudents([$fee->student_id], $fee->fee_type_id);
+
+        $name = trim(($fee->student->first_name ?? '') . ' ' . ($fee->student->last_name ?? ''));
+
+        return 'Monthly fee for ' . $name . ' set to Rs ' . number_format($cashPaid, 2) . ' from next month.';
+    }
+
+    // Ungenerate ek row: sirf jis par payment / transaction / late fee nahi. Unpaid voucher refresh ya cancel hota hai.
+    public function destroyRow($studentFeeId)
+    {
+        $deleted = DB::transaction(function () use ($studentFeeId) {
+            $fee = StudentFees::lockForUpdate()->findOrFail($studentFeeId);
+
+            if (!$fee->isDeletable()) {
+                return false;
+            }
+
+            $studentId = $fee->student_id;
+            $fee->delete();
+
+            app(FeeVoucherService::class)->refreshUnpaid($studentId); // voucher drops this row (nothing open left = cancelled)
+
+            return true;
+        });
+
+        if (!$deleted) {
+            return response()->json(['error' => 'This fee already has a payment or late fee and cannot be deleted.'], 422);
+        }
+
+        return response()->json(['message' => 'Fee row deleted successfully.']);
     }
     // End Method
 
@@ -493,10 +621,12 @@ class FeeCollectionController extends Controller
         $balanceAsOf = [];
         foreach ($transactions as $txn) {
             // Late fee transactions (fine > 0) are not part of the fee balance
+            // cash (amount) + concession (discount) settled up to this receipt line
             $paidUpToThis = Transaction::where('student_fee_id', $txn->studentFee->id)
                 ->where('id', '<=', $txn->id)
                 ->where('fine', 0)
-                ->sum('amount');
+                ->selectRaw('COALESCE(SUM(amount + discount), 0) as settled')
+                ->value('settled');
 
             $feeAmount   = $txn->studentFee->amount ?? 0;
             $feeDiscount = $txn->studentFee->discount ?? 0;
@@ -618,6 +748,7 @@ class FeeCollectionController extends Controller
 
         // In students ki SAARI fees (paid + unpaid) — modal me full breakdown dikhane ke liye
         $allFeesByStudent = StudentFees::with('feeType')
+            ->withSum('transactions as concession_sum', 'discount') // Paid column = cash
             ->whereIn('student_id', $dueStudentIds)
             ->get()
             ->map(function ($fee) {

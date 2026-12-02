@@ -318,7 +318,8 @@ class FeeVoucherService
             $calc = $this->calculate($student->id, $month);
 
             if ($calc['payable'] <= 0) {
-                throw ValidationException::withMessages(['month' => 'Nothing is payable for this month.']);
+                // old: 'Nothing is payable for this month.'
+                throw ValidationException::withMessages(['month' => $this->nothingPayableReason($student->id, $month)]);
             }
 
             $data = collect($calc)->except('payable')->all() + [
@@ -352,6 +353,94 @@ class FeeVoucherService
     }
 
     /**
+     * Why a voucher of month $month has nothing to pay (used by generate() / Reactivate): excluded row, no row at all, or all paid.
+     */
+    public function nothingPayableReason(int $studentId, string $month): string
+    {
+        $label = Carbon::createFromFormat('Y-m-d', $month . '-01')->format('F Y');
+        $rows  = StudentFees::with('feeType')->where('student_id', $studentId)->get()
+            ->filter(fn($f) => $this->monthOf($f) === $month);
+
+        if ($rows->isEmpty()) {
+            return "No fee generated for {$label}.";
+        }
+
+        $excluded = $rows->firstWhere('status', 'excluded');
+        if ($excluded && $rows->whereIn('status', ['unpaid', 'partial'])->isEmpty() && $rows->where('status', 'paid')->isEmpty()) {
+            $name = $excluded->feeType->name ?? 'Fee';
+            return "{$label}: {$name} row is Excluded (N/A). Restore it first.";
+        }
+
+        return "All fees of {$label} are already paid.";
+    }
+
+    /**
+     * After new fee rows were created (Generate Now, Approve, Assign Fee): a voucher that does not list one of the student's
+     * open (unpaid / partial) rows of its month is stale. Unpaid = refreshed from the current rows (refreshUnpaid), cancelled =
+     * reactivated with a fresh calculate() (generate(): same voucher_no). A voucher that already lists every open row (e.g. cancelled by
+     * the admin) and paid vouchers are never touched; a student with no voucher is not handled here (the caller creates it).
+     * $month = only that voucher period, null = every period. Returns ['refreshed' => n, 'reactivated' => n].
+     */
+    public function syncWithNewRows(int|array $studentIds, ?string $month = null): array
+    {
+        $ids = array_values(array_unique((array) $studentIds));
+        $out = ['refreshed' => 0, 'reactivated' => 0];
+
+        if (!$ids) {
+            return $out;
+        }
+
+        // [student_id => [month => [open row ids]]]
+        $openIds = StudentFees::whereIn('student_id', $ids)
+            ->whereIn('status', ['unpaid', 'partial'])
+            ->get()
+            ->groupBy('student_id')
+            ->map(fn($rows) => $rows->groupBy(fn($f) => $this->monthOf($f))->map(fn($g) => $g->pluck('id')->all()));
+
+        $vouchers = FeeVoucher::whereIn('student_id', $ids)
+            ->whereIn('status', ['unpaid', 'cancelled'])
+            ->when($month, fn($q) => $q->where('period', $month))
+            ->get();
+
+        $refresh = [];
+        $revive  = [];
+
+        foreach ($vouchers as $voucher) {
+            $open = $openIds->get($voucher->student_id, collect())->get($voucher->period, []);
+
+            if (!array_diff($open, $voucher->student_fee_ids ?: [])) {
+                continue; // nothing new for this voucher (or no open row in its month)
+            }
+
+            if ($voucher->status === 'unpaid') {
+                $refresh[$voucher->student_id] = true;
+                $out['refreshed']++;
+            } else {
+                $revive[] = [$voucher->student_id, $voucher->period];
+            }
+        }
+
+        if ($refresh) {
+            DB::transaction(fn() => $this->refreshUnpaid(array_keys($refresh)));
+        }
+
+        foreach ($revive as [$studentId, $period]) {
+            $student = Student::find($studentId);
+
+            try {
+                if ($student) {
+                    $this->generate($student, $period);
+                    $out['reactivated']++;
+                }
+            } catch (ValidationException $e) {
+                // nothing payable: the voucher stays cancelled
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * Recalculate every UNPAID voucher of the given students (amounts, arrears, late fee, due date, rows).
      * voucher_no and issue_date never change; paid / cancelled vouchers are never touched.
      * Call inside the caller's DB::transaction() after a payment, exclude, reassign or due date change.
@@ -373,7 +462,11 @@ class FeeVoucherService
             }
 
             // Rows stay listed once they were on the voucher, so paid vs cancelled can still be decided later
-            $calc['student_fee_ids'] = array_values(array_unique(array_merge($voucher->student_fee_ids ?: [], $calc['student_fee_ids'])));
+            $merged = array_values(array_unique(array_merge($voucher->student_fee_ids ?: [], $calc['student_fee_ids'])));
+
+            // Ungenerate: rows deleted since are dropped from the list (existing ids only, order kept)
+            $existing                = StudentFees::whereIn('id', $merged)->pluck('id')->all();
+            $calc['student_fee_ids'] = array_values(array_intersect($merged, $existing));
 
             $voucher->update(collect($calc)->except('payable')->all());
         }
@@ -408,9 +501,19 @@ class FeeVoucherService
                 continue;
             }
 
-            $rows = collect($voucher->student_fee_ids ?: [])->map(fn($id) => $listed->get($id))->filter();
+            $listedIds = collect($voucher->student_fee_ids ?: []);
+            $rows      = $listedIds->map(fn($id) => $listed->get($id))->filter();
+
+            // Ungenerate: listed rows that no longer exist are dropped from the voucher;
+            // every listed row deleted (nothing open, nothing paid) = cancelled, never a stale unpaid amount
+            if ($listedIds->isNotEmpty() && $rows->count() < $listedIds->count()) {
+                $voucher->update(['student_fee_ids' => $rows->pluck('id')->values()->all()]);
+            }
 
             if ($rows->isEmpty()) {
+                if ($listedIds->isNotEmpty()) {
+                    $voucher->update(['status' => 'cancelled']);
+                }
                 continue;
             }
 
@@ -625,6 +728,7 @@ class FeeVoucherService
     public function ledger(int $studentId): array
     {
         $fees = StudentFees::with(['feeType', 'feeAssignment'])
+            ->withSum('transactions as concession_sum', 'discount') // Paid column = cash, concession shown apart
             ->where('student_id', $studentId)
             ->where('status', '!=', 'excluded')
             ->orderByDesc('due_date')
@@ -757,6 +861,28 @@ class FeeVoucherService
                 'receipt_id'  => $receiptId,
                 'method'      => $group->first()->payment_method,
             ];
+
+            // Concession given at collection (transactions.discount): its own line, debit = amount - discount like a fee row,
+            // so running balance and footer (amount - discount - paid = closing) stay consistent; Paid stays cash only
+            $concession = (float) $group->sum('discount');
+            if ($concession > 0) {
+                $rows[] = (object) [
+                    'type'        => 'concession',
+                    'date'        => $date,
+                    'due_date'    => null,
+                    'order'       => 1,
+                    'seq'         => $seq++,
+                    'description' => 'Concession at collection',
+                    'amount'      => 0.0,
+                    'discount'    => $concession,
+                    'debit'       => -$concession,
+                    'paid'        => 0.0,
+                    'excluded'    => false,
+                    'status'      => null,
+                    'receipt_id'  => $receiptId,
+                    'method'      => null,
+                ];
+            }
         }
 
         // Pending late fee: same source as the Collect Fees page

@@ -151,7 +151,7 @@ class FeeAssignmentService
     }
 
     /**
-     * One-time: har student ki ek unpaid row. Discount = BillingService jaisa MAX rule.
+     * One-time: har student ki ek unpaid row. Discount = BillingService::discountFor() (SUM), row BillingService::createFeeRow() se.
      * Caller DB::transaction() mein chalata hai.
      */
     public function createOneTimeRows(FeeAssignment $assignment, Collection $studentIds): int
@@ -163,21 +163,16 @@ class FeeAssignmentService
         $created            = 0;
 
         foreach ($studentIds as $studentId) {
-            $discount = $this->billing->maxDiscount($discountsByStudent->get($studentId), $assignment);
-
-            StudentFees::create([
+            // Discount + 100% waiver (Paid) status createFeeRow() mein
+            $this->billing->createFeeRow([
                 'fee_structure_id'  => null,
                 'fee_assignment_id' => $assignment->id,
                 'student_id'        => $studentId,
                 'fee_type_id'       => $assignment->fee_type_id,
                 'amount'            => $assignment->amount,
-                'discount'          => $discount,
-                'paid_amount'       => 0,
                 'due_date'          => $assignment->due_date->toDateString(),
                 'period'            => $period,
-                // 100% waiver (net payable 0): row paid hoti hai, kabhi due / defaulter / late fee mein nahi aati
-                'status'            => ($assignment->amount > 0 && $discount >= $assignment->amount) ? 'paid' : 'unpaid',
-            ]);
+            ], $discountsByStudent->get($studentId), $assignment);
             $created++;
         }
 
@@ -187,9 +182,10 @@ class FeeAssignmentService
     /**
      * Recurring: ek mahine (Y-m) ki rows. Sirf active enrolled students jo is mahine tak admit ho chuke hon.
      * Duplicate = isi assignment ka period, ya isi fee type ki koi bhi row jiska period / due_date isi mahine mein ho.
-     * Discount = BillingService jaisa MAX rule. Return: created, skipped (inactive + already generated)
+     * Discount = BillingService::discountFor() (SUM). $onlyStudentIds (optional): Generate Now Class select / Approve ke liye
+     * assignment ke students mein se sirf yeh. Return: created, skipped (inactive + already generated)
      */
-    public function createRecurringRowsForMonth(FeeAssignment $assignment, string $month, BillingSetting $setting): array
+    public function createRecurringRowsForMonth(FeeAssignment $assignment, string $month, BillingSetting $setting, ?Collection $onlyStudentIds = null): array
     {
         $assignment->loadMissing('feeType');
 
@@ -197,6 +193,10 @@ class FeeAssignmentService
         $monthEnd   = $monthStart->copy()->endOfMonth();
         $dueDate    = $monthStart->copy()->day(min($setting->fee_due_day, $monthStart->daysInMonth));
         $requested  = collect($assignment->student_ids ?: [])->unique();
+
+        if ($onlyStudentIds !== null) {
+            $requested = $requested->intersect($onlyStudentIds)->values();
+        }
 
         $activeIds = Enrollment::where('academic_year_id', $assignment->academic_year_id)
             ->where('enroll_status', 1)
@@ -233,21 +233,16 @@ class FeeAssignmentService
 
         DB::transaction(function () use ($pendingIds, $assignment, $month, $dueDate, $discountsByStudent) {
             foreach ($pendingIds as $studentId) {
-                $discount = $this->billing->maxDiscount($discountsByStudent->get($studentId), $assignment);
-
-                StudentFees::create([
+                // Discount + 100% waiver (Paid) status createFeeRow() mein
+                $this->billing->createFeeRow([
                     'fee_structure_id'  => null,
                     'fee_assignment_id' => $assignment->id,
                     'student_id'        => $studentId,
                     'fee_type_id'       => $assignment->fee_type_id,
                     'amount'            => $assignment->amount,
-                    'discount'          => $discount,
-                    'paid_amount'       => 0,
                     'due_date'          => $dueDate->toDateString(),
                     'period'            => $month,
-                    // 100% waiver (net payable 0): row paid hoti hai, kabhi due / defaulter / late fee mein nahi aati
-                    'status'            => ($assignment->amount > 0 && $discount >= $assignment->amount) ? 'paid' : 'unpaid',
-                ]);
+                ], $discountsByStudent->get($studentId), $assignment);
             }
         });
 

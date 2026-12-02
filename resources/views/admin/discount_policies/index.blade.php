@@ -145,10 +145,44 @@
                     _token: '{{ csrf_token() }}'
                 },
                 success: function(res) {
-                    if (res.success) location.reload();
+                    if (res.success) {
+                        window.syncPolicyRows(id, res.unpaid_rows);
+                    }
                 }
             });
         });
+
+        // After a policy edit / toggle: ask to recalculate the open fee rows of the students holding it, then reload
+        window.syncPolicyRows = function(id, rows) {
+            if (!rows || rows < 1) {
+                location.reload();
+                return;
+            }
+            Swal.fire({
+                title: 'Sync ' + rows + ' unpaid row(s)?',
+                text: 'Open fee rows of students holding this policy are recalculated. Paid rows and rows with a payment keep their amount.',
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonText: 'Yes, sync',
+                cancelButtonText: 'No'
+            }).then(function(result) {
+                if (!result.isConfirmed) {
+                    location.reload();
+                    return;
+                }
+                $.post("{{ route('discount_policies.sync', ':id') }}".replace(':id', id), {
+                    _token: '{{ csrf_token() }}'
+                }).done(function(r) {
+                    toastr.success(r.message);
+                }).fail(function() {
+                    toastr.error('Sync failed. Please try again.');
+                }).always(function() {
+                    setTimeout(function() {
+                        location.reload();
+                    }, 1500);
+                });
+            });
+        };
 
         @if(Session::has('success'))
         toastr.success("{{ Session::get('success') }}");

@@ -36,6 +36,11 @@ class FeeStructure extends Model
         return $this->belongsTo(AcademicYear::class, 'academic_year_id');
     }
 
+    public function studentFees()
+    {
+        return $this->hasMany(StudentFees::class, 'fee_structure_id');
+    }
+
     public function isGeneratedForCurrentPeriod(): bool
     {
         if ($this->feeType->frequency === 'monthly') {

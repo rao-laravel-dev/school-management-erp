@@ -61,6 +61,12 @@ class StoreStudentDiscountRequest extends FormRequest
                 $service   = new DiscountService();
                 $catId     = $service->scholarshipCategoryId();
 
+                // Custom Concession is created only by Collect Fees ("Keep as monthly fee")
+                if ($policy->name === DiscountPolicy::CUSTOM_CONCESSION) {
+                    $validator->errors()->add('discount_policy_id', 'Set this from Collect Fees.');
+                    return;
+                }
+
                 $active = StudentDiscount::with('discountPolicy')
                     ->where('student_id', $studentId)
                     ->where('status', 1)

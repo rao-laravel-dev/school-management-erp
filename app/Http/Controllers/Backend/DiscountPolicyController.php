@@ -6,7 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Models\DiscountPolicy;
 use App\Models\FeeType;
 use App\Models\StudentCategory;
+use App\Models\StudentDiscount;
+use App\Models\StudentFees;
+use App\Services\BillingService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class DiscountPolicyController extends Controller
 {
@@ -68,7 +72,11 @@ class DiscountPolicyController extends Controller
 
         $discountPolicy->update($validated);
 
-        return response()->json(['message' => 'Discount policy updated successfully!']);
+        // unpaid_rows: open fee rows of the students holding this policy; the page asks "Sync N unpaid rows?"
+        return response()->json([
+            'message'     => 'Discount policy updated successfully!',
+            'unpaid_rows' => $this->openRowCount($discountPolicy),
+        ]);
     }
 
     public function destroy($id)
@@ -85,6 +93,32 @@ class DiscountPolicyController extends Controller
         $discountPolicy = DiscountPolicy::findOrFail($id);
         $discountPolicy->update(['status' => !$discountPolicy->status]);
 
-        return response()->json(['success' => true, 'status' => $discountPolicy->status]);
+        return response()->json(['success' => true, 'status' => $discountPolicy->status, 'unpaid_rows' => $this->openRowCount($discountPolicy)]);
+    }
+
+    // Students holding this policy (any status of the assignment row)
+    private function holderIds(DiscountPolicy $policy): array
+    {
+        return StudentDiscount::where('discount_policy_id', $policy->id)->pluck('student_id')->unique()->values()->all();
+    }
+
+    // Open (unpaid / partial) fee rows a policy change can touch
+    private function openRowCount(DiscountPolicy $policy): int
+    {
+        $ids = $this->holderIds($policy);
+
+        return $ids ? StudentFees::whereIn('student_id', $ids)
+            ->whereIn('status', ['unpaid', 'partial'])
+            ->when($policy->fee_type_id, fn($q) => $q->where('fee_type_id', $policy->fee_type_id))
+            ->count() : 0;
+    }
+
+    // Sync: recalculate the open rows (unpaid: amount + discount, partial: discount only) of the students holding the policy
+    public function sync($id)
+    {
+        $policy  = DiscountPolicy::findOrFail($id);
+        $updated = DB::transaction(fn() => app(BillingService::class)->recalcStudents($this->holderIds($policy), $policy->fee_type_id ? (int) $policy->fee_type_id : null));
+
+        return response()->json(['message' => "{$updated} fee row(s) updated.", 'updated' => $updated]);
     }
 }

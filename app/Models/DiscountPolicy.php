@@ -6,6 +6,14 @@ use Illuminate\Database\Eloquent\Model;
 
 class DiscountPolicy extends Model
 {
+    // Created by Collect Fees "Keep as monthly fee" (one per fee type); hidden from the normal policy dropdowns
+    public const CUSTOM_CONCESSION = 'Custom Concession';
+
+    public function scopeSelectable($query)
+    {
+        return $query->where('name', '!=', self::CUSTOM_CONCESSION);
+    }
+
     protected $fillable = [
         'name',
         'category_id',

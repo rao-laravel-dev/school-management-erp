@@ -3,16 +3,15 @@
 namespace App\Http\Controllers\Backend;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\FeeStructureRequest;
 use App\Models\AcademicYear;
 use App\Models\FeeStructure;
 use App\Models\FeeType;
 use App\Models\SchoolClass;
-use App\Models\StudentDiscount;
 use App\Models\StudentFees;
+use App\Services\FeeVoucherService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Validator;
 
 class FeeStructureController extends Controller
 {
@@ -31,20 +30,9 @@ class FeeStructureController extends Controller
         ));
     }
 
-    public function store(Request $request)
+    // Validation (+ duplicate class/year/fee type check) FeeStructureRequest mein
+    public function store(FeeStructureRequest $request)
     {
-        $validator = Validator::make($request->all(), [
-            'fee_type_id'      => 'required|exists:fee_types,id',
-            'school_class_id'  => 'nullable|exists:school_class,id',
-            'academic_year_id' => 'nullable|exists:academic_years,id',
-            'amount'           => 'required|numeric|min:0',
-            'due_date'         => 'required|date',
-        ]);
-
-        if ($validator->fails()) {
-            return response()->json(['errors' => $validator->errors()], 422);
-        }
-
         FeeStructure::create($request->only([
             'fee_type_id',
             'school_class_id',
@@ -56,21 +44,10 @@ class FeeStructureController extends Controller
         return response()->json(['message' => 'Fee structure added successfully.']);
     }
 
-    public function update(Request $request, $id)
+    public function update(FeeStructureRequest $request, $id)
     {
         $feeStructure = FeeStructure::findOrFail($id);
-
-        $validator = Validator::make($request->all(), [
-            'fee_type_id'      => 'required|exists:fee_types,id',
-            'school_class_id'  => 'nullable|exists:school_class,id',
-            'academic_year_id' => 'nullable|exists:academic_years,id',
-            'amount'           => 'required|numeric|min:0',
-            'due_date'         => 'required|date',
-        ]);
-
-        if ($validator->fails()) {
-            return response()->json(['errors' => $validator->errors()], 422);
-        }
+        $oldAmount    = (float) $feeStructure->amount;
 
         $feeStructure->update($request->only([
             'fee_type_id',
@@ -80,143 +57,130 @@ class FeeStructureController extends Controller
             'due_date'
         ]));
 
-        return response()->json(['message' => 'Fee structure updated successfully.']);
+        // Amount changed: unpaid rows (paid_amount 0) of the CURRENT month onward can take the new amount (older dues never go up);
+        // the page asks "Update N unpaid row(s) from {Month} onward to Rs X?"
+        $unpaid = ((float) $feeStructure->amount !== $oldAmount)
+            ? $this->syncableRows($feeStructure)->count()
+            : 0;
+
+        return response()->json([
+            'message'     => 'Fee structure updated successfully.',
+            'unpaid_rows' => $unpaid,
+            'amount'      => number_format((float) $feeStructure->amount, 2),
+            'from_month'  => now()->format('F Y'), // Karachi (app timezone) current month, for the Swal text
+            'sync_url'    => $unpaid > 0 ? route('fee_structure.sync', $feeStructure->id) : null,
+        ]);
     }
 
-    public function generateFees($id)
+    // Unpaid rows (no payment) of this structure whose month (period, else due_date month) is the current month or later.
+    // Older unpaid months keep their old amount.
+    private function syncableRows(FeeStructure $feeStructure)
     {
-        try {
-            $feeStructure = FeeStructure::with('feeType')->findOrFail($id);
+        return $feeStructure->studentFees()
+            ->where('status', 'unpaid')
+            ->where('paid_amount', 0)
+            ->whereRaw("COALESCE(period, DATE_FORMAT(due_date, '%Y-%m')) >= ?", [now()->format('Y-m')]);
+    }
 
-            if (!$feeStructure->school_class_id) {
-                return response()->json([
-                    'message' => 'This fee structure has no class assigned.'
-                ], 422);
+    // Sync the UNPAID rows of this structure (current month onward) to the current amount + discounts. Partial / paid / excluded / older rows are never touched.
+    public function sync($id)
+    {
+        $feeStructure = FeeStructure::findOrFail($id);
+
+        $updated = DB::transaction(function () use ($feeStructure) {
+            // old: $feeStructure->studentFees()->with(...)->where('status', 'unpaid')->where('paid_amount', 0) (also raised old months)
+            $rows = $this->syncableRows($feeStructure)->with('feeType', 'feeStructure')->lockForUpdate()->get();
+
+            $discounts = \App\Models\StudentDiscount::whereIn('student_id', $rows->pluck('student_id')->unique())
+                ->where('status', 1)->with('discountPolicy')->get()->groupBy('student_id');
+
+            $billing = app(\App\Services\BillingService::class);
+            $changed = 0;
+            foreach ($rows as $row) {
+                if ($billing->recalcRow($row, $discounts->get($row->student_id, collect()))) {
+                    $changed++;
+                }
             }
 
-            // Per-student fee type (Tuition) class-wide generate nahi hota, Assign Fee se lagti hai
-            if ($feeStructure->feeType && $feeStructure->feeType->is_per_student) {
-                return response()->json([
-                    'message' => $feeStructure->feeType->name . ' is a per-student fee type. Use Assign Fee instead.'
-                ], 422);
-            }
+            app(FeeVoucherService::class)->refreshUnpaid($rows->pluck('student_id')->unique()->all());
 
-            $studentIdsQuery = DB::table('enrollments')
-                ->join('students', 'enrollments.student_id', '=', 'students.id')
-                ->where('enrollments.class_id', $feeStructure->school_class_id)
-                ->whereNull('enrollments.deleted_at') // trashed enrollment/student ko fee nahi
-                ->whereNull('students.deleted_at')
-                ->where('enrollments.enroll_status', 1) // sirf Active (promoted/detained/passed out nahi)
-                ->where('students.status', 1);
+            return $changed;
+        });
 
-            if ($feeStructure->academic_year_id) {
-                $studentIdsQuery->where('enrollments.academic_year_id', $feeStructure->academic_year_id);
-            } elseif ($sessionId = $this->getActiveSessionId()) {
-                // structure par year nahi: sirf current session (purane saal ki row dobara match na ho)
-                $studentIdsQuery->where(fn($w) => AcademicYear::whereCurrentOrGap($w, 'enrollments.academic_year_id', 'enrollments.class_id', 'enrollments.enroll_status'));
-            }
+        return response()->json(['message' => "{$updated} unpaid fee row(s) updated.", 'updated' => $updated]);
+    }
 
-            $studentIds = $studentIdsQuery->pluck('students.id')->unique();
+    // Generate button hata diya: fee rows sirf BillingService se bante hain (Billing Settings Generate Now / auto / Approve / Assign Fee)
 
-            if ($studentIds->isEmpty()) {
-                return response()->json([
-                    'message' => 'No students found in the selected class.'
-                ], 422);
-            }
+    // Ungenerate: is structure ki ek mahine ki rows (period, warna due_date ka mahina)
+    private function rowsOfMonth(FeeStructure $feeStructure, string $month)
+    {
+        return StudentFees::where('fee_structure_id', $feeStructure->id)
+            ->whereRaw("COALESCE(period, DATE_FORMAT(due_date, '%Y-%m')) = ?", [$month]);
+    }
 
-            // Duplicate check due_date ke sath bhi match karega
-            $alreadyGeneratedStudentIds = StudentFees::where('fee_structure_id', $feeStructure->id)
-                ->where('due_date', $feeStructure->due_date)
-                ->whereIn('student_id', $studentIds)
-                ->pluck('student_id')
-                ->toArray();
+    // Ungenerate preview: kitni rows delete hongi (koi payment nahi) aur kitni skip (payment / late fee hai)
+    public function ungeneratePreview(Request $request, $id)
+    {
+        $request->validate(['month' => 'required|date_format:Y-m'], [
+            'month.required'    => 'The Month field is required.',
+            'month.date_format' => 'The Month field must be a valid month.',
+        ]);
 
-            $pendingStudentIds = $studentIds->diff($alreadyGeneratedStudentIds);
+        $feeStructure = FeeStructure::findOrFail($id);
 
-            if ($pendingStudentIds->isEmpty()) {
-                return response()->json([
-                    'message' => 'Fees already generated for all students for this due date.'
-                ], 422);
-            }
+        $total     = $this->rowsOfMonth($feeStructure, $request->month)->count();
+        $deletable = $this->rowsOfMonth($feeStructure, $request->month)->deletable()->count();
 
-            DB::beginTransaction();
-            $count = 0;
-
-            foreach ($pendingStudentIds as $studentId) {
-                $discount = $this->calculateDiscount($studentId, $feeStructure);
-
-                StudentFees::create([
-                    'fee_structure_id' => $feeStructure->id,
-                    'student_id'       => $studentId,
-                    'fee_type_id'      => $feeStructure->fee_type_id,
-                    'amount'           => $feeStructure->amount,
-                    'discount'         => $discount,
-                    'paid_amount'      => 0,
-                    'due_date'         => $feeStructure->due_date,
-                    // 100% waiver (net payable 0): row paid hoti hai, kabhi due / defaulter / late fee mein nahi aati
-                    'status'           => ($feeStructure->amount > 0 && $discount >= $feeStructure->amount) ? 'paid' : 'unpaid',
-                ]);
-                $count++;
-            }
-
-            // 🔥 naya — generation tracking update
-            $feeStructure->update([
-                'last_generated_period' => $feeStructure->feeType->frequency === 'monthly'
-                    ? $feeStructure->due_date->format('Y-m')
-                    : 'done',
-                'last_generated_at' => now(),
-            ]);
-            
-            DB::commit();
-
-            $skipped = $studentIds->count() - $count;
-            $message = $count . ' student fee record(s) generated for ' . $feeStructure->due_date->format('d M Y') . '!';
-            if ($skipped > 0) {
-                $message .= ' (' . $skipped . ' already had this exact due date, skipped)';
-            }
-
-            return response()->json(['message' => $message]);
-        } catch (\Exception $e) {
-            DB::rollBack();
-            Log::error("Generate Fees Error: " . $e->getMessage());
-            return response()->json([
-                'message' => 'Something went wrong: ' . $e->getMessage()
-            ], 500);
-        }
+        return response()->json(['total' => $total, 'deletable' => $deletable, 'skipped' => $total - $deletable]);
     }
     // End Method
 
-    private function calculateDiscount($studentId, $feeStructure): float
+    // Ungenerate: payment-free rows delete, unpaid vouchers refresh / cancel. Paid / partial rows kabhi delete nahi hoti.
+    public function ungenerate(Request $request, $id)
     {
-        if (!$feeStructure->feeType->is_discountable) {
-            return 0;
-        }
+        $request->validate(['month' => 'required|date_format:Y-m'], [
+            'month.required'    => 'The Month field is required.',
+            'month.date_format' => 'The Month field must be a valid month.',
+        ]);
 
-        $discounts = StudentDiscount::where('student_id', $studentId)
-            ->where('status', 1)
-            ->whereHas('discountPolicy', function ($q) use ($feeStructure) {
-                $q->where('status', 1)
-                    ->where(function ($q2) use ($feeStructure) {
-                        $q2->whereNull('fee_type_id')
-                            ->orWhere('fee_type_id', $feeStructure->fee_type_id);
-                    });
-            })
-            ->with('discountPolicy')
-            ->get();
+        $feeStructure = FeeStructure::findOrFail($id);
 
-        if ($discounts->isEmpty()) return 0;
+        $result = DB::transaction(function () use ($feeStructure, $request) {
+            $total = $this->rowsOfMonth($feeStructure, $request->month)->count();
 
-        return $discounts->max(function ($sd) use ($feeStructure) {
-            $p = $sd->discountPolicy;
-            return $p->discount_type === 'percentage'
-                ? round($feeStructure->amount * $p->discount_value / 100, 2)
-                : min((float) ($sd->amount ?: $p->discount_value), (float) $feeStructure->amount); // fixed: per-student amount ya policy value
+            // Lock + dobara check transaction ke andar (koi payment beech mein aa gayi to wo row skip)
+            $rows = $this->rowsOfMonth($feeStructure, $request->month)->deletable()->lockForUpdate()->get(['id', 'student_id']);
+
+            StudentFees::whereIn('id', $rows->pluck('id'))->delete();
+
+            if ($rows->isNotEmpty()) {
+                app(FeeVoucherService::class)->refreshUnpaid($rows->pluck('student_id')->unique()->all());
+            }
+
+            return ['deleted' => $rows->count(), 'skipped' => $total - $rows->count()];
         });
+
+        return response()->json([
+            'message' => 'Deleted ' . $result['deleted'] . ' fee row(s), skipped ' . $result['skipped'] . ' (have payments).',
+            'deleted' => $result['deleted'],
+            'skipped' => $result['skipped'],
+        ]);
     }
+    // End Method
 
     public function destroy($id)
     {
         $feeStructure = FeeStructure::findOrFail($id);
+
+        // Generated fee rows hon to delete nahi (FK RESTRICT bhi hai): pehle Ungenerate, paid rows wali structure kabhi delete nahi
+        $rows = $feeStructure->studentFees()->count();
+        if ($rows > 0) {
+            return response()->json([
+                'message' => "This fee structure has {$rows} generated fee rows. Ungenerate the unpaid rows first; a structure with paid rows cannot be deleted.",
+            ], 422);
+        }
+
         $feeStructure->delete();
 
         return response()->json(['message' => 'Fee structure deleted successfully.']);

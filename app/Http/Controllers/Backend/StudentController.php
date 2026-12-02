@@ -8,6 +8,7 @@ use App\Http\Requests\StoreStudentDiscountRequest;
 use App\Http\Requests\StoreStudentRequest;
 use App\Http\Requests\UpdateStudentRequest;
 use App\Models\AcademicYear;
+use App\Models\BillingSetting;
 use App\Models\DiscountPolicy;
 use App\Models\Enrollment;
 use App\Models\FeeStructure;
@@ -18,10 +19,13 @@ use App\Models\Section;
 use App\Models\SiteSetting;
 use App\Models\Student;
 use App\Models\StudentDiscount;
+use App\Models\FeeVoucher;
 use App\Models\StudentFees;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Services\BillingService;
 use App\Services\DiscountService;
+use App\Services\FeeVoucherService;
 use App\Services\ImageService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Exception;
@@ -156,7 +160,7 @@ class StudentController extends Controller
         $classGroups = $this->classGroupMap(); // T372: class_id => [group ids] (Group dropdown sirf grouped class par)
 
         // 👇 fix: 'category' column ab exist nahi karta, 'policy_type' se order karo
-        $discountPolicies = DiscountPolicy::with('category')->where('status', 1)->orderBy('policy_type')->get();
+        $discountPolicies = DiscountPolicy::with('category')->selectable()->where('status', 1)->orderBy('policy_type')->get(); // Custom Concession is set from Collect Fees only
 
         // 👇 naya — category & house dropdowns ke liye
         $categories = \App\Models\StudentCategory::where('status', 1)->orderBy('name')->get();
@@ -706,7 +710,8 @@ class StudentController extends Controller
                 ]);
             }
 
-            $discountService = new DiscountService();
+            // old: $discountService = new DiscountService(); (fee rows ab BillingService::createFeeRow() se, discount discountFor() SUM)
+            $billing = app(BillingService::class);
 
             $feeStructures = FeeStructure::with('feeType')
                 ->where('school_class_id', $classId)
@@ -719,24 +724,22 @@ class StudentController extends Controller
                 $frequency = $fs->feeType->frequency ?? 'monthly';
 
                 if ($frequency === 'one_time') {
-                    $discountAmt = $discountService->calculateDiscount(
-                        (float) $fs->amount,
-                        $fs->fee_type_id,
-                        $selectedPolicyIds
-                    );
+                    // Abhi bani StudentDiscount rows (selected policies) is student ki active discounts hain
+                    $studentDiscounts = $billing->activeDiscounts(collect([$student->id]), $fs)->get($student->id);
+                    $discountAmt      = $billing->discountFor($studentDiscounts, $fs);
 
                     $payableAmt = max(0, (float) $fs->amount - $discountAmt);
 
-                    $studentFee = StudentFees::create([
+                    $studentFee = $billing->createFeeRow([
                         'fee_structure_id' => $fs->id,
                         'student_id'       => $student->id,
                         'fee_type_id'      => $fs->fee_type_id,
                         'amount'           => $fs->amount,
-                        'discount'         => $discountAmt,
                         'paid_amount'      => $payableAmt,
                         'due_date'         => $fs->due_date,
+                        'period'           => \Carbon\Carbon::parse($request->admission_date ?: now())->format('Y-m'), // admission month: unique index protects this row too
                         'status'           => 'paid', // 👈 admission ke waqt hi paid mark
-                    ]);
+                    ], $studentDiscounts, $fs);
 
                     // 👇 sirf tab Transaction banayein jab kuch actually payable ho (0 discount-se-clear fee ke liye transaction nahi chahiye)
                     if ($payableAmt > 0) {
@@ -987,10 +990,10 @@ class StudentController extends Controller
 
         // Read-only fee cards on edit (existing discounts + allocated fees); update does not touch them
         $discounts = StudentDiscount::with('discountPolicy.feeType')->where('student_id', $student->id)->get();
-        $studentFees = StudentFees::with('feeType')->where('student_id', $student->id)->orderBy('due_date')->get();
+        $studentFees = StudentFees::with('feeType')->withSum('transactions as concession_sum', 'discount')->where('student_id', $student->id)->orderBy('due_date')->get();
 
         // Editable discount card: add dropdown + sibling/scholarship check
-        $discountPolicies = DiscountPolicy::with(['feeType', 'category'])->where('status', 1)->orderBy('policy_type')->orderBy('name')->get();
+        $discountPolicies = DiscountPolicy::with(['feeType', 'category'])->selectable()->where('status', 1)->orderBy('policy_type')->orderBy('name')->get(); // Custom Concession is set from Collect Fees only
         $scholarshipCategoryId = (new DiscountService())->scholarshipCategoryId();
 
         return view('admin.students.edit_student', compact(
@@ -1017,21 +1020,29 @@ class StudentController extends Controller
         $student = Student::findOrFail($id);
         $policy  = DiscountPolicy::with(['feeType', 'category'])->findOrFail($request->discount_policy_id);
 
-        $discount = StudentDiscount::create([
-            'student_id'         => $student->id,
-            'discount_policy_id' => $policy->id,
-            // per-student amount sirf fixed policy ke liye
-            'amount'             => $policy->discount_type === 'fixed' ? $request->input('amount') : null,
-            'remarks'            => $request->input('remarks'),
-            'approved_by'        => auth()->id(),
-            'status'             => 1,
-        ]);
+        // Discount + open (unpaid / partial) fee rows recalculated together
+        $updated  = 0;
+        $discount = DB::transaction(function () use ($student, $policy, $request, &$updated) {
+            $row = StudentDiscount::create([
+                'student_id'         => $student->id,
+                'discount_policy_id' => $policy->id,
+                // per-student amount sirf fixed policy ke liye
+                'amount'             => $policy->discount_type === 'fixed' ? $request->input('amount') : null,
+                'remarks'            => $request->input('remarks'),
+                'approved_by'        => auth()->id(),
+                'status'             => 1,
+            ]);
+
+            $updated = app(BillingService::class)->recalcStudents([$student->id], $policy->fee_type_id ? (int) $policy->fee_type_id : null);
+
+            return $row;
+        });
 
         $catId = (new DiscountService())->scholarshipCategoryId();
 
         return response()->json([
             'success' => true,
-            'message' => 'Discount added successfully.',
+            'message' => 'Discount added successfully.' . ($updated > 0 ? " {$updated} fee row(s) updated." : ''),
             'discount' => [
                 'id'             => $discount->id,
                 'policy'         => $policy->name,
@@ -1051,10 +1062,17 @@ class StudentController extends Controller
      */
     public function DeleteStudentDiscount($id, $discount)
     {
-        $row = StudentDiscount::where('student_id', $id)->where('id', $discount)->firstOrFail();
-        $row->delete();
+        $row = StudentDiscount::with('discountPolicy')->where('student_id', $id)->where('id', $discount)->firstOrFail();
 
-        return response()->json(['success' => true, 'message' => 'Discount removed successfully.']);
+        // Removing the discount recalculates the open (unpaid / partial) rows of its fee type; paid rows keep what they had
+        $updated = DB::transaction(function () use ($row, $id) {
+            $feeTypeId = optional($row->discountPolicy)->fee_type_id;
+            $row->delete();
+
+            return app(BillingService::class)->recalcStudents([(int) $id], $feeTypeId ? (int) $feeTypeId : null);
+        });
+
+        return response()->json(['success' => true, 'message' => 'Discount removed successfully.' . ($updated > 0 ? " {$updated} fee row(s) updated." : '')]);
     }
     // End Method
 
@@ -1395,48 +1413,68 @@ class StudentController extends Controller
             $feeWarning = null; // T358: class + session ka fee structure hi na ho to approve chalta hai, bas warning milti hai
             // old: if ($action === 'approve' && $enrollment) {
             if ($action === 'approve' && $enrollment && !$skipFees) {
-                $alreadyAssignedTypeIds = StudentFees::where('student_id', $student->id)
-                    ->pluck('fee_type_id')
-                    ->toArray();
-
-                $discountService = new DiscountService();
-                $studentPolicyIds = $discountService->getStudentPolicyIds($student->id); // 👈 plural
-
                 $feeStructures = FeeStructure::with('feeType')
                     ->where('school_class_id', $enrollment->class_id)
                     ->where('academic_year_id', $enrollment->academic_year_id)
                     ->get();
 
+                // Fee rows ab sirf BillingService se: recurring = is mahine ki rows (generateFeesForMonth), one-time = createFeeRow()
+                $billingSetting = BillingSetting::with('academicYear')->where('academic_year_id', $enrollment->academic_year_id)->first();
+
                 if ($feeStructures->isEmpty()) {
                     $className  = $enrollment->schoolClass->name ?? ('#' . $enrollment->class_id);
                     $feeWarning = 'approved, but no fee structure for ' . $className . ' - fees not generated';
-                }
+                } elseif (!$billingSetting) {
+                    $feeWarning = 'approved, but fees not generated: save Billing Settings for this academic year first';
+                } else {
+                    $billing = app(BillingService::class);
+                    $month   = now()->format('Y-m');
 
-                foreach ($feeStructures as $fs) {
-                    $frequency = $fs->feeType->frequency ?? 'monthly';
-
-                    if ($frequency === 'one_time' || ($fs->feeType && $fs->feeType->is_per_student) || in_array($fs->fee_type_id, $alreadyAssignedTypeIds)) {
-                        continue;
+                    // 1. Current month recurring rows (same path as Generate Now, only this student)
+                    $generated = $billing->generateFeesForMonth($billingSetting, $month, null, [$student->id]);
+                    if (!empty($generated['note'])) {
+                        $feeWarning = 'approved, but monthly fees not generated: ' . lcfirst($generated['note']);
                     }
 
-                    $discountAmt = $discountService->calculateDiscount(
-                        (float) $fs->amount,
-                        $fs->fee_type_id,
-                        $studentPolicyIds,
-                        $student->id
-                    );
+                    // 2. One-time rows (Admission Fees etc.): once per student per fee type; Billing never generates one-time fees
+                    $alreadyAssignedTypeIds = StudentFees::where('student_id', $student->id)
+                        ->pluck('fee_type_id')
+                        ->toArray();
 
-                    StudentFees::create([
-                        'fee_structure_id' => $fs->id,
-                        'student_id'       => $student->id,
-                        'fee_type_id'      => $fs->fee_type_id,
-                        'amount'           => $fs->amount,
-                        'discount'         => $discountAmt,
-                        'paid_amount'      => 0,
-                        'due_date'         => $fs->due_date,
-                        // 100% waiver (net payable 0): row paid hoti hai, kabhi due / defaulter / late fee mein nahi aati
-                        'status'           => ((float) $fs->amount > 0 && $discountAmt >= (float) $fs->amount) ? 'paid' : 'unpaid',
-                    ]);
+                    foreach ($feeStructures as $fs) {
+                        $frequency = $fs->feeType->frequency ?? 'monthly';
+
+                        if ($frequency !== 'one_time' || ($fs->feeType && $fs->feeType->is_per_student) || in_array($fs->fee_type_id, $alreadyAssignedTypeIds)) {
+                            continue;
+                        }
+
+                        $studentDiscounts = $billing->activeDiscounts(collect([$student->id]), $fs)->get($student->id);
+
+                        $billing->createFeeRow([
+                            'fee_structure_id' => $fs->id,
+                            'student_id'       => $student->id,
+                            'fee_type_id'      => $fs->fee_type_id,
+                            'amount'           => $fs->amount,
+                            'due_date'         => $fs->due_date,
+                            'period'           => $month,
+                        ], $studentDiscounts, $fs);
+
+                        $alreadyAssignedTypeIds[] = $fs->fee_type_id; // same fee type twice in one class = one row
+                    }
+
+                    // New rows: an existing voucher of this month that does not list them is refreshed / reactivated
+                    $voucherService = app(FeeVoucherService::class);
+                    $voucherService->syncWithNewRows([$student->id], $month);
+
+                    // No voucher for this month yet (and the student has open rows): create it, same service as Generate Now
+                    if ($billingSetting->academicYear && $billingSetting->academicYear->is_current
+                        && !FeeVoucher::where('student_id', $student->id)->where('period', $month)->exists()) {
+                        try {
+                            $voucherService->generate($student, $month);
+                        } catch (\Illuminate\Validation\ValidationException $e) {
+                            // nothing payable (e.g. 100% waiver): no voucher
+                        }
+                    }
                 }
             }
 
