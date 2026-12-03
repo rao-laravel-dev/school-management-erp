@@ -720,6 +720,11 @@ class StudentController extends Controller
 
             $admissionGroupId = null; // 👈 admission ki saari one-time fees isi group_id se linked hongi (single receipt)
 
+            // One-time rows due date: this month's due day from Billing Settings (fallback 10, capped to days in month), same as BillingService monthly rows
+            $admissionBilling   = BillingSetting::where('academic_year_id', $academic_year_id)->first();
+            $admissionMonth     = \Carbon\Carbon::parse($request->admission_date ?: now())->startOfMonth();
+            $admissionDueDate   = $admissionMonth->copy()->day(min((int) ($admissionBilling ? $admissionBilling->fee_due_day : 0) ?: 10, $admissionMonth->daysInMonth))->toDateString();
+
             foreach ($feeStructures as $fs) {
                 $frequency = $fs->feeType->frequency ?? 'monthly';
 
@@ -736,7 +741,8 @@ class StudentController extends Controller
                         'fee_type_id'      => $fs->fee_type_id,
                         'amount'           => $fs->amount,
                         'paid_amount'      => $payableAmt,
-                        'due_date'         => $fs->due_date,
+                        // 'due_date'      => $fs->due_date, // old: structure date (e.g. 10 Aug); now this month's Billing Settings due day, like the monthly rows
+                        'due_date'         => $admissionDueDate,
                         'period'           => \Carbon\Carbon::parse($request->admission_date ?: now())->format('Y-m'), // admission month: unique index protects this row too
                         'status'           => 'paid', // 👈 admission ke waqt hi paid mark
                     ], $studentDiscounts, $fs);
@@ -1491,6 +1497,10 @@ class StudentController extends Controller
                         ->pluck('fee_type_id')
                         ->toArray();
 
+                    // One-time rows due date: this month's due day from Billing Settings (fallback 10, capped to days in month), same as BillingService monthly rows
+                    $approveMonthStart = \Carbon\Carbon::parse($month . '-01')->startOfMonth();
+                    $approveDueDate    = $approveMonthStart->copy()->day(min((int) ($billingSetting->fee_due_day ?: 10), $approveMonthStart->daysInMonth));
+
                     foreach ($feeStructures as $fs) {
                         $frequency = $fs->feeType->frequency ?? 'monthly';
 
@@ -1505,7 +1515,8 @@ class StudentController extends Controller
                             'student_id'       => $student->id,
                             'fee_type_id'      => $fs->fee_type_id,
                             'amount'           => $fs->amount,
-                            'due_date'         => $fs->due_date,
+                            // 'due_date'      => $fs->due_date, // old: structure date (e.g. 10 Aug); now this month's Billing Settings due day, like the monthly rows
+                            'due_date'         => $approveDueDate->toDateString(),
                             'period'           => $month,
                         ], $studentDiscounts, $fs);
 
