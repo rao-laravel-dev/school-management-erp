@@ -154,6 +154,10 @@ class StudentController extends Controller
                 ->where('status', 1)
                 ->orderBy('name', 'ASC')
                 ->get();
+
+            // server-rendered section options ko bhi data-group chahiye (validation error ke baad lock dobara lagne ke liye)
+            $sectionGroups = DB::table('school_class_section')->where('school_class_id', $selected_class)->pluck('group_id', 'section_id');
+            $sections->each(fn($s) => $s->setAttribute('group_id', $sectionGroups[$s->id] ?? null));
         }
 
         $groups = Group::where('status', 1)->orderBy('name', 'ASC')->get();

@@ -69,7 +69,8 @@
                                     <select name="section_id" id="section_id" class="form-select form-select-sm  @error('section_id') is-invalid @enderror">
                                         <option value="">-- Select Section --</option>
                                         @foreach($sections as $section)
-                                        <option value="{{ $section->id }}" {{ old('section_id') == $section->id ? 'selected' : '' }}>{{ $section->name }}</option>
+                                        {{-- old: <option value="{{ $section->id }}" {{ old('section_id') == $section->id ? 'selected' : '' }}>{{ $section->name }}</option> --}}
+                                        <option value="{{ $section->id }}" data-group="{{ $section->group_id ?? '' }}" {{ old('section_id') == $section->id ? 'selected' : '' }}>{{ $section->name }}</option>
                                         @endforeach
                                     </select>
                                     @error('section_id') <div class="invalid-feedback d-block">{{ $message }}</div> @enderror
@@ -555,6 +556,9 @@ $validationErrorsJson = json_encode($errors->all());
                 $('#group_id').prop('disabled', false);
             }
         }
+
+        // validation error ke baad old() section selected ho to lock page load par bhi lage
+        applySectionDefaultGroup();
 
         // --- 2. DYNAMIC CLASS AND SECTIONS PIPELINE ---
         $('#class_id').on('change', function() {
