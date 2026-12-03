@@ -156,6 +156,11 @@
 	@endcan
 </div><!--end row-->
 
+{{-- Birthdays card --}}
+@can('access-dashboard-birthdays')
+@include('partials.dashboard_birthdays')
+@endcan
+
 @endsection
 
 @push('scripts')

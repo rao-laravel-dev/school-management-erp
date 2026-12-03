@@ -167,6 +167,8 @@ class PermissionSeeder extends Seeder
             'access-parent-fees',           // parent portal: selected child's fee vouchers + ledger (read-only)
             'access-student-fees',          // student portal: own fee vouchers + ledger (read-only)
             'access-notifications',         // header bell (notifications.*), all roles
+            'access-dashboard-birthdays',          // dashboard Birthdays card + staff list (admin, receptionist, teacher, accountant, librarian)
+            'access-dashboard-birthdays-students', // Birthdays card student list (admin, receptionist; teacher = own classes only)
         ];
 
         foreach ($permissions as $permission) {

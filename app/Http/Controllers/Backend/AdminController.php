@@ -195,7 +195,11 @@ class AdminController extends Controller
         ? app(SetupChecklistService::class)->summary(auth()->user())
         : null;
 
+    // Birthdays card (staff + students, scope inside the service)
+    $dashboardBirthdays = app(\App\Services\DashboardBirthdaysService::class)->forUser(auth()->user());
+
     return view('admin.dashboard', compact(
+        'dashboardBirthdays',
         'setupChecklist',
         'activeUsersCount', 'newUsersThisMonth',
         'finance', 'staffCards',

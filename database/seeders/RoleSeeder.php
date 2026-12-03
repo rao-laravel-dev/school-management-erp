@@ -167,6 +167,8 @@ class RoleSeeder extends Seeder
             'edit roles',
             'delete roles',
             'access-notifications',         // header bell (notifications.*)
+            'access-dashboard-birthdays',
+            'access-dashboard-birthdays-students',
         ]);
 
         // 5. Receptionist
@@ -233,6 +235,8 @@ class RoleSeeder extends Seeder
             'access-profile',               // web.php staff_profile.* (own profile)
             'manage-print-report-card',     // web.php print_report_card.generate
             'access-notifications',         // header bell (notifications.*)
+            'access-dashboard-birthdays',
+            'access-dashboard-birthdays-students',
 
         ]);
 
@@ -294,6 +298,7 @@ class RoleSeeder extends Seeder
             'manage-expenses',              // expenses add / pay
             'access-finance-report',        // finance_report.index
             'access-notifications',         // header bell (notifications.*)
+            'access-dashboard-birthdays',   // staff birthdays only (no student permission)
 
         ]);
 
@@ -315,6 +320,7 @@ class RoleSeeder extends Seeder
             'access-my-attendance',         // web.php my.attendance.index
             'access-profile',               // web.php staff_profile.* (own profile)
             'access-notifications',         // header bell (notifications.*)
+            'access-dashboard-birthdays',   // staff birthdays only (no student permission)
         ]);
 
         // 7. Teacher
@@ -353,7 +359,9 @@ class RoleSeeder extends Seeder
             'access-results',
             'access-leave-application',
             'view school-notices',
-            'access-notifications'          // header bell (notifications.*)
+            'access-notifications',         // header bell (notifications.*)
+            'access-dashboard-birthdays',
+            'access-dashboard-birthdays-students', // own class teacher + timetable sections only (DashboardBirthdaysService)
         ]);
 
         // 8. Parent

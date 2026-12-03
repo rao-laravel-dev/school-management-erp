@@ -198,7 +198,11 @@ class TeacherProfileController extends Controller
         $recentLeaves = StaffLeaveApplication::where('user_id', $userId)
             ->orderByDesc('apply_date')->orderByDesc('id')->limit(3)->get();
 
+        // Birthdays card (staff + students of own classes, scope inside the service)
+        $dashboardBirthdays = app(\App\Services\DashboardBirthdaysService::class)->forUser(auth()->user());
+
         return view('teacher.dashboard', compact(
+            'dashboardBirthdays',
             'profileMissing', 'todayPeriods', 'offDayLabel',
             'myClasses', 'rosterTotal', 'classCounts', 'classMarked', 'classHoliday',
             'homeworkThisMonth', 'recentHomework', 'myAtt', 'syllabus', 'recentLeaves',

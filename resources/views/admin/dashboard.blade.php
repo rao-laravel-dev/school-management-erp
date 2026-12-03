@@ -205,6 +205,11 @@
     @endforeach
 </div>
 
+{{-- Birthdays card --}}
+@can('access-dashboard-birthdays')
+@include('partials.dashboard_birthdays')
+@endcan
+
 @endsection
 
 {{-- --- DASHBOARD CHARTS INJECTED HERE SAFELY --- --}}

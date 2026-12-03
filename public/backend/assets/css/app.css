@@ -3055,3 +3055,60 @@ html.dark-theme .notification-bell-unread { background-color: rgb(0 140 255 / 14
 /* old: .badge-school-left { background-color: #212529; color: #fff; border: 1px solid transparent; } */
 .badge-school-left { background-color: #dc3545; color: #fff; }
 /* old: html.dark-theme .badge-school-left { background-color: #6c757d; color: #fff; border-color: rgb(255 255 255 / 45%); } */
+
+/* Dashboard birthdays cards (partials/dashboard_birthdays): carousel slide / empty state share one height so both cards match, 96px round avatar (photo or initials), control icons dark on light, light on dark */
+.dashboard-birthdays-slide, .dashboard-birthdays-empty { min-height: 440px; }
+/* Tall portrait person card (200 x 380 min): tone header band, 1px tone border, rounded-square photo / initials block (130px, radius 16px) */
+.dashboard-birthdays-person { width: 200px; min-height: 380px; max-width: 100%; border: 1px solid transparent; }
+.dashboard-birthdays-avatar { width: 130px; height: 130px; flex: 0 0 130px; border-radius: 16px; object-fit: cover; font-size: 44px; }
+.dashboard-birthdays-band { color: #fff; }
+.dashboard-birthdays-avatar-initials { color: #fff; }
+/* Six pastel tones (background + border; initials block = stronger shade of the same tone): blue, green, pink, yellow, purple, teal */
+.dashboard-birthdays-tone-1 { background-color: #e7f1ff; border-color: #a9c9f5; }
+.dashboard-birthdays-tone-1 .dashboard-birthdays-avatar-initials,
+.dashboard-birthdays-tone-1 .dashboard-birthdays-band { background-color: #3d8bfd; }
+.dashboard-birthdays-tone-2 { background-color: #e6f6ec; border-color: #a6d8b9; }
+.dashboard-birthdays-tone-2 .dashboard-birthdays-avatar-initials,
+.dashboard-birthdays-tone-2 .dashboard-birthdays-band { background-color: #2fa66a; }
+.dashboard-birthdays-tone-3 { background-color: #fde8f1; border-color: #f2aecb; }
+.dashboard-birthdays-tone-3 .dashboard-birthdays-avatar-initials,
+.dashboard-birthdays-tone-3 .dashboard-birthdays-band { background-color: #dd5a98; }
+.dashboard-birthdays-tone-4 { background-color: #fff6dc; border-color: #f0d68a; }
+.dashboard-birthdays-tone-4 .dashboard-birthdays-avatar-initials,
+.dashboard-birthdays-tone-4 .dashboard-birthdays-band { background-color: #d9a40a; }
+.dashboard-birthdays-tone-4 .dashboard-birthdays-band, .dashboard-birthdays-tone-4 .dashboard-birthdays-avatar-initials { color: #212529; }
+.dashboard-birthdays-tone-5 { background-color: #f0e9fb; border-color: #c9b6ea; }
+.dashboard-birthdays-tone-5 .dashboard-birthdays-avatar-initials,
+.dashboard-birthdays-tone-5 .dashboard-birthdays-band { background-color: #8a63cf; }
+.dashboard-birthdays-tone-6 { background-color: #e0f5f4; border-color: #9bd6d2; }
+.dashboard-birthdays-tone-6 .dashboard-birthdays-avatar-initials,
+.dashboard-birthdays-tone-6 .dashboard-birthdays-band { background-color: #1fa39b; }
+html.dark-theme .dashboard-birthdays-tone-1 { background-color: #1b2a41; border-color: #34507a; }
+html.dark-theme .dashboard-birthdays-tone-1 .dashboard-birthdays-avatar-initials,
+html.dark-theme .dashboard-birthdays-tone-1 .dashboard-birthdays-band { background-color: #3a69ad; }
+html.dark-theme .dashboard-birthdays-tone-2 { background-color: #1a3326; border-color: #2f5e45; }
+html.dark-theme .dashboard-birthdays-tone-2 .dashboard-birthdays-avatar-initials,
+html.dark-theme .dashboard-birthdays-tone-2 .dashboard-birthdays-band { background-color: #2f8059; }
+html.dark-theme .dashboard-birthdays-tone-3 { background-color: #3a1f2e; border-color: #6e3753; }
+html.dark-theme .dashboard-birthdays-tone-3 .dashboard-birthdays-avatar-initials,
+html.dark-theme .dashboard-birthdays-tone-3 .dashboard-birthdays-band { background-color: #a14b79; }
+html.dark-theme .dashboard-birthdays-tone-4 { background-color: #3a3018; border-color: #6d5c29; }
+html.dark-theme .dashboard-birthdays-tone-4 .dashboard-birthdays-avatar-initials,
+html.dark-theme .dashboard-birthdays-tone-4 .dashboard-birthdays-band { background-color: #9a7a1f; }
+html.dark-theme .dashboard-birthdays-tone-4 .dashboard-birthdays-band, html.dark-theme .dashboard-birthdays-tone-4 .dashboard-birthdays-avatar-initials { color: #fff; }
+html.dark-theme .dashboard-birthdays-tone-5 { background-color: #2c2340; border-color: #523f7e; }
+html.dark-theme .dashboard-birthdays-tone-5 .dashboard-birthdays-avatar-initials,
+html.dark-theme .dashboard-birthdays-tone-5 .dashboard-birthdays-band { background-color: #7458b3; }
+html.dark-theme .dashboard-birthdays-tone-6 { background-color: #17333a; border-color: #2a5f69; }
+html.dark-theme .dashboard-birthdays-tone-6 .dashboard-birthdays-avatar-initials,
+html.dark-theme .dashboard-birthdays-tone-6 .dashboard-birthdays-band { background-color: #278390; }
+.dashboard-birthdays-empty-icon { font-size: 56px; opacity: .35; }
+.dashboard-birthdays-carousel .carousel-control-prev-icon,
+.dashboard-birthdays-carousel .carousel-control-next-icon { width: 1.5rem; height: 1.5rem; filter: invert(1) grayscale(100); }
+html.dark-theme .dashboard-birthdays-carousel .carousel-control-prev-icon,
+html.dark-theme .dashboard-birthdays-carousel .carousel-control-next-icon { filter: none; }
+/* Slow smooth slide (0.9s). Bootstrap's own rule is .6s and turns the transition off under prefers-reduced-motion, so it is set again here, only for these cards */
+.dashboard-birthdays-carousel .carousel-item { transition: transform .9s ease-in-out; }
+@media (prefers-reduced-motion: reduce) {
+	.dashboard-birthdays-carousel .carousel-item { transition: transform .9s ease-in-out; }
+}

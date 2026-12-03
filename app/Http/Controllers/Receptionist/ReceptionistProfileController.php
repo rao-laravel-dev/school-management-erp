@@ -144,7 +144,11 @@ class ReceptionistProfileController extends Controller
     $sessionVisitorsTotal = array_sum($sessionVisitors);
     $sessionEnquiriesTotal = array_sum($sessionEnquiries);
 
+    // Birthdays card (staff + students, scope inside the service)
+    $dashboardBirthdays = app(\App\Services\DashboardBirthdaysService::class)->forUser(auth()->user());
+
     return view('reception.dashboard', compact(
+        'dashboardBirthdays',
         'visitorStats', 'todayVisitors', 'enquiryStats', 'dueEnquiries',
         'complaintStats', 'todayComplaints', 'myAtt',
         'attendanceCounts', 'studentsMarked', 'studentsHoliday',

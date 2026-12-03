@@ -149,7 +149,11 @@ class AccountantProfileController extends Controller
             ->orderByDesc('apply_date')->orderByDesc('id')->limit(3)->get();
     }
 
+    // Birthdays card (staff only, scope inside the service)
+    $dashboardBirthdays = app(\App\Services\DashboardBirthdaysService::class)->forUser(auth()->user());
+
     return view('accountant.dashboard', compact(
+        'dashboardBirthdays',
         'collectedThis', 'collectedLast', 'collectedDaily', 'pendingStats', 'feeStatus', 'currentSession',
         'pendingLabels', 'pendingSeries', 'sessionLabels', 'sessionCollected', 'sessionCollectedTotal', 'recentPayments',
         'slipStats', 'myAtt', 'recentLeaves'

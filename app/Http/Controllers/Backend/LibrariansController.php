@@ -184,7 +184,11 @@ public function LibrarianManage()
             ->orderByDesc('apply_date')->orderByDesc('id')->limit(3)->get();
     }
 
+    // Birthdays card (staff only, scope inside the service)
+    $dashboardBirthdays = app(\App\Services\DashboardBirthdaysService::class)->forUser(auth()->user());
+
     return view('admin.librarian.dashboard', compact(
+        'dashboardBirthdays',
         'bookStats', 'issueStats', 'memberStats', 'recentIssues', 'studentNames', 'staffNames', 'today',
         'issuedThis', 'issuedLast', 'issuedDaily', 'returnedThis', 'returnedLast', 'returnedDaily',
         'monthLabels', 'overdueSeries', 'currentSession',
