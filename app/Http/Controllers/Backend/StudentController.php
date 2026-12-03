@@ -725,6 +725,9 @@ class StudentController extends Controller
             $admissionMonth     = \Carbon\Carbon::parse($request->admission_date ?: now())->startOfMonth();
             $admissionDueDate   = $admissionMonth->copy()->day(min((int) ($admissionBilling ? $admissionBilling->fee_due_day : 0) ?: 10, $admissionMonth->daysInMonth))->toDateString();
 
+            // T400: "Collect admission fee now" (default ON = paid + receipt); OFF = unpaid row, collected later via Collect Fees / voucher
+            $collectNow = $request->boolean('collect_admission_fee', true);
+
             foreach ($feeStructures as $fs) {
                 $frequency = $fs->feeType->frequency ?? 'monthly';
 
@@ -740,15 +743,17 @@ class StudentController extends Controller
                         'student_id'       => $student->id,
                         'fee_type_id'      => $fs->fee_type_id,
                         'amount'           => $fs->amount,
-                        'paid_amount'      => $payableAmt,
+                        // 'paid_amount'   => $payableAmt, // old: always paid at admission; now only when $collectNow (see below)
                         // 'due_date'      => $fs->due_date, // old: structure date (e.g. 10 Aug); now this month's Billing Settings due day, like the monthly rows
-                        'due_date'         => $admissionDueDate,
+                        // 'due_date'      => $admissionDueDate, // old: before T400; unpaid row gets firstDueDate() (due day passed = today + validity days)
+                        'due_date'         => $collectNow ? $admissionDueDate : $this->firstDueDate($admissionDueDate, $admissionBilling),
                         'period'           => \Carbon\Carbon::parse($request->admission_date ?: now())->format('Y-m'), // admission month: unique index protects this row too
-                        'status'           => 'paid', // 👈 admission ke waqt hi paid mark
-                    ], $studentDiscounts, $fs);
+                        // 'status'        => 'paid', // old: 👈 admission ke waqt hi paid mark; now only when $collectNow (below)
+                    ] + ($collectNow ? ['paid_amount' => $payableAmt, 'status' => 'paid'] : []), $studentDiscounts, $fs);
 
                     // 👇 sirf tab Transaction banayein jab kuch actually payable ho (0 discount-se-clear fee ke liye transaction nahi chahiye)
-                    if ($payableAmt > 0) {
+                    // old: if ($payableAmt > 0) {
+                    if ($collectNow && $payableAmt > 0) {
                         $transaction = Transaction::create([
                             'payment_group_id' => $admissionGroupId,
                             'bank_account_id'  => null,
@@ -778,7 +783,8 @@ class StudentController extends Controller
             DB::commit();
 
             return redirect()->route('students.index')
-                ->with('toastr-success', "Enrollment successful! Login ID: {$admission_no} | Roll No: {$customNumericRollNo}");
+                // old: ->with('toastr-success', "Enrollment successful! Login ID: {$admission_no} | Roll No: {$customNumericRollNo}");
+                ->with('toastr-success', "Enrollment successful! Login ID: {$admission_no} | Roll No: {$customNumericRollNo}" . ($collectNow ? '' : ' | Admission fee: unpaid'));
         } catch (Exception $e) {
             DB::rollback();
             return redirect()->back()
@@ -787,6 +793,19 @@ class StudentController extends Controller
         }
     }
     // End Method
+
+    /**
+     * T400: first due date of a NEW student's fee rows. This month's due date if it is still today or later;
+     * if the due day already passed: today + Billing Settings voucher_validity_days (NULL/0 = today), so no late fee / overdue on day one.
+     */
+    private function firstDueDate(string $dueDate, ?BillingSetting $setting): string
+    {
+        if ($dueDate >= today()->toDateString()) {
+            return $dueDate;
+        }
+
+        return today()->addDays((int) ($setting ? $setting->voucher_validity_days : 0))->toDateString();
+    }
 
     /**
      * Dynamic Sibling Fetch & Auto-Population Data Interceptor
@@ -1446,6 +1465,9 @@ class StudentController extends Controller
                 return response()->json(['success' => false, 'message' => 'This student has Passed Out. Status cannot be changed here (use Student Promotion Undo if needed).'], 422);
             }
 
+            // T400: sirf Pending (naya / import) student ko first-month due date rule milta hai, Inactive se wapas aane wale ko nahi
+            $wasPending = (int) $student->status === Student::STATUS_PENDING;
+
             // 1. Student Status Update
             $student->status = ($action === 'approve') ? 1 : 0;
             $student->save();
@@ -1523,8 +1545,15 @@ class StudentController extends Controller
                         $alreadyAssignedTypeIds[] = $fs->fee_type_id; // same fee type twice in one class = one row
                     }
 
-                    // New rows: an existing voucher of this month that does not list them is refreshed / reactivated
+                    // T400: new (Pending) student approved after this month's due day: first due date = today + validity days,
+                    // so no late fee / overdue / Defaulter on approval day. Moves this month's unpaid rows (monthly + admission) together.
                     $voucherService = app(FeeVoucherService::class);
+                    if ($wasPending && $approveDueDate->toDateString() < today()->toDateString()) {
+                        $voucherService->extendDueDate($student->id, $month, $this->firstDueDate($approveDueDate->toDateString(), $billingSetting));
+                    }
+
+                    // New rows: an existing voucher of this month that does not list them is refreshed / reactivated
+                    // old: $voucherService = app(FeeVoucherService::class); (moved up, needed before extendDueDate)
                     $voucherService->syncWithNewRows([$student->id], $month);
 
                     // No voucher for this month yet (and the student has open rows): create it, same service as Generate Now

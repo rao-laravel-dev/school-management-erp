@@ -96,6 +96,9 @@ class StoreStudentRequest extends FormRequest
             'discount_policy_ids'   => 'nullable|array',
             'discount_policy_ids.*' => 'integer|exists:discount_policies,id',
             'discount_remarks'      => 'nullable|string|max:500',
+
+            // T400: Collect admission fee now (1 = paid + receipt, 0 = unpaid row)
+            'collect_admission_fee' => 'nullable|boolean',
         ];
     }
 

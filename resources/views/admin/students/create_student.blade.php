@@ -462,6 +462,16 @@
                         <p class="mt-2 mb-0 small text-muted">Compiling financial matrix...</p>
                     </div>
                     <div id="fee_structure_container"></div>
+
+                    {{-- T400: admission fee now ya baad mein (default ON = purana behaviour) --}}
+                    <div class="border rounded-3 p-2 px-3 mt-3 bg-light">
+                        <input type="hidden" name="collect_admission_fee" value="0">
+                        <div class="form-check mb-0">
+                            <input class="form-check-input" type="checkbox" name="collect_admission_fee" id="collect_admission_fee" value="1" {{ old('collect_admission_fee', '1') ? 'checked' : '' }}>
+                            <label class="form-check-label fw-bold" for="collect_admission_fee">Collect admission fee now (cash, receipt)</label>
+                        </div>
+                        <div class="small text-muted ms-4">Unchecked = admission fee stays unpaid; collect it later from Collect Fees / voucher after approval.</div>
+                    </div>
                 </div>
             </div>
 
