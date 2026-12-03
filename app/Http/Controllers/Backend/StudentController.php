@@ -1793,15 +1793,22 @@ class StudentController extends Controller
      */
     private function buildAdmissionSequence(string $sessionName): array
     {
-        $siteSetting = SiteSetting::first();
+        // T384: lockForUpdate = StoreStudent ki transaction mein do saves ek saath hon to doosra pehle ke commit tak ruke
+        // (preview par transaction nahi hoti, lock foran chhoot jata hai)
+        // old: $siteSetting = SiteSetting::first();
+        $siteSetting = SiteSetting::lockForUpdate()->first();
         $prefix = $siteSetting->admission_prefix ?? 'SCH';
         $yearPart = explode('-', trim($sessionName))[0]; // "2026-2027" -> "2026"
 
-        $maxSeq = Student::where('admission_no', 'like', $prefix . '-' . $yearPart . '-%')
+        // T384: withTrashed (trash wale ka number bhi gina jata hai, preview aur save same number dikhayen) + locking read
+        // old: $maxSeq = Student::where('admission_no', 'like', $prefix . '-' . $yearPart . '-%')
+        $maxSeq = Student::withTrashed()->where('admission_no', 'like', $prefix . '-' . $yearPart . '-%')
+            ->lockForUpdate()
             ->selectRaw("MAX(CAST(SUBSTRING_INDEX(admission_no, '-', -1) AS UNSIGNED)) as max_seq")
             ->value('max_seq') ?? 0;
 
-        return [$prefix, $yearPart, $maxSeq];
+        // old: return [$prefix, $yearPart, $maxSeq];
+        return [$prefix, $yearPart, (int) $maxSeq];
     }
 
     // old roll format, kept for reference (T358 R0: no longer called, new rolls use Enrollment::nextRollNo())

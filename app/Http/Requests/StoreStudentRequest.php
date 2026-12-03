@@ -27,7 +27,31 @@ class StoreStudentRequest extends FormRequest
         return [
             // 🎓 Academic Details
             'is_existing_student' => 'nullable|boolean',
-            'admission_no'         => ['nullable', 'required_if:is_existing_student,1', 'string', 'max:50', 'unique:students,admission_no'],
+            // old: 'admission_no'         => ['nullable', 'required_if:is_existing_student,1', 'string', 'max:50', 'unique:students,admission_no'],
+            'admission_no'         => ['nullable', 'required_if:is_existing_student,1', 'string', 'max:50', 'unique:students,admission_no',
+                // T384: typed number in the generated format (any case, any digits) must not be ahead of MAX + 1 (it would make the next generated number jump)
+                function ($attribute, $value, $fail) {
+                    if (!$this->boolean('is_existing_student')) {
+                        return;
+                    }
+                    $year = \App\Models\AcademicYear::where('is_current', 1)->first();
+                    if (!$year) {
+                        return;
+                    }
+                    $prefix = optional(\App\Models\SiteSetting::first())->admission_prefix ?? 'SCH';
+                    $yearPart = explode('-', trim($year->name))[0];
+                    if (!preg_match('/^' . preg_quote($prefix, '/') . '-' . preg_quote($yearPart, '/') . '-(\d+)$/i', trim($value), $m)) {
+                        return;
+                    }
+                    $maxSeq = (int) \App\Models\Student::withTrashed()->where('admission_no', 'like', $prefix . '-' . $yearPart . '-%')
+                        ->selectRaw("MAX(CAST(SUBSTRING_INDEX(admission_no, '-', -1) AS UNSIGNED)) as max_seq")
+                        ->value('max_seq');
+                    if ((int) $m[1] > $maxSeq + 1) {
+                        $next = $prefix . '-' . $yearPart . '-' . str_pad($maxSeq + 1, 4, '0', STR_PAD_LEFT);
+                        $fail("This Admission No is ahead of the generated sequence (next is {$next}). Leave it as a new student to generate, or type the old school's number.");
+                    }
+                },
+            ],
             'roll_number'        => 'nullable|string',
             'admission_date'     => 'required|date',
             'class_id'           => 'required|integer|exists:school_class,id',
@@ -131,7 +155,8 @@ class StoreStudentRequest extends FormRequest
     {
         return [
             'admission_no.required_if' => 'Existing student ke liye Admission No dena zaroori hai.',
-            'admission_no.unique'      => 'Yeh Admission No pehle se kisi aur student ko allot ho chuka hai.',
+            // old: 'admission_no.unique'      => 'Yeh Admission No pehle se kisi aur student ko allot ho chuka hai.',
+            'admission_no.unique'      => 'This Admission No is already assigned to another student.',
             'class_id.required'          => 'Please select a valid class from the dropdown.',
             'section_id.required'        => 'Please select a valid section from the dropdown.',
             'first_name.required'        => 'Student first name field is required.',

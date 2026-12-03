@@ -254,6 +254,9 @@ class StudentsImport extends PerRowImport
                 $errors[] = "Admission No '{$adm}' already exists";
             } elseif (isset($this->fileAdmissionNos[$adm])) {
                 $errors[] = "Admission No '{$adm}' is also used on row {$this->fileAdmissionNos[$adm]} of this file";
+            } elseif ($next = $this->nextIfAheadOfSequence($adm)) {
+                // T384: a typed number in the generated format must not be ahead of the sequence (it would make the next generated number jump)
+                $errors[] = "Admission No '{$adm}' is ahead of the generated sequence (next is {$next}). Leave it blank to generate, or type the old school's number";
             }
         }
         if ($row['category'] !== '' && !isset($this->categories[mb_strtolower((string) $row['category'])])) $errors[] = "Category '{$row['category']}' not found";
@@ -442,15 +445,37 @@ class StudentsImport extends PerRowImport
     // same as StudentController::buildAdmissionSequence (private copy, same convention as before)
     private function buildAdmissionSequence(string $sessionName): array
     {
-        $siteSetting = SiteSetting::first();
+        // T384: lockForUpdate (persist() runs inside a transaction: per row, or one for the whole file in all-or-nothing mode)
+        // old: $siteSetting = SiteSetting::first();
+        $siteSetting = SiteSetting::lockForUpdate()->first();
         $prefix = $siteSetting->admission_prefix ?? 'SCH';
         $yearPart = explode('-', trim($sessionName))[0]; // "2026-2027" -> "2026"
 
+        // old: $maxSeq = Student::withTrashed()->where('admission_no', 'like', $prefix . '-' . $yearPart . '-%')
         $maxSeq = Student::withTrashed()->where('admission_no', 'like', $prefix . '-' . $yearPart . '-%')
+            ->lockForUpdate()
             ->selectRaw("MAX(CAST(SUBSTRING_INDEX(admission_no, '-', -1) AS UNSIGNED)) as max_seq")
             ->value('max_seq') ?? 0;
 
         return [$prefix, $yearPart, (int) $maxSeq];
+    }
+
+    // T384: typed Admission No in the generated format {prefix}-{year}-{digits} (any case, any digits) whose serial is above
+    // MAX + 1 => returns the next valid number (for the message), else null. Read-only (no lock), other formats are not checked.
+    private function nextIfAheadOfSequence(string $adm): ?string
+    {
+        $prefix = optional(SiteSetting::first())->admission_prefix ?? 'SCH';
+        $yearPart = explode('-', trim($this->year->name))[0];
+        if (!preg_match('/^' . preg_quote($prefix, '/') . '-' . preg_quote($yearPart, '/') . '-(\d+)$/i', trim($adm), $m)) {
+            return null;
+        }
+        $maxSeq = (int) Student::withTrashed()->where('admission_no', 'like', $prefix . '-' . $yearPart . '-%')
+            ->selectRaw("MAX(CAST(SUBSTRING_INDEX(admission_no, '-', -1) AS UNSIGNED)) as max_seq")
+            ->value('max_seq');
+        if ((int) $m[1] <= $maxSeq + 1) {
+            return null;
+        }
+        return $prefix . '-' . $yearPart . '-' . str_pad($maxSeq + 1, 4, '0', STR_PAD_LEFT);
     }
 
     // YYYY-MM-DD, DD-MM-YYYY, DD/MM/YYYY or a real Excel date (number) -> YYYY-MM-DD; anything else is returned as it is (validation fails)
