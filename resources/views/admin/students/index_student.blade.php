@@ -628,6 +628,11 @@
                     }
                     toastr.success(res.message);
                     btn.prop('disabled', false);
+
+                    // T401: under a Status filter (Active / Inactive etc.) the row must leave the list after the toggle
+                    if ($('#filter-status').val()) {
+                        fetchStudents();
+                    }
                 },
                 error: function(xhr) {
                     btn.prop('disabled', false);
