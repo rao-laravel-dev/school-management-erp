@@ -653,6 +653,43 @@ class FeeCollectionController extends Controller
     }
     // End Method
 
+    // All receipts (transactions) of ONE fee row, for the Receipts modal on the Collect Fees page (JSON, read-only)
+    public function receipts($studentFeeId)
+    {
+        $fee = StudentFees::findOrFail($studentFeeId);
+
+        $transactions = Transaction::with('user')
+            ->where('student_fee_id', $fee->id)
+            ->where('category', 'fee')
+            ->orderBy('id')
+            ->get();
+
+        // Same formula as receipt() $balanceAsOf: fee amount - discount - (cash + concession settled up to this receipt); late fee txn has no due
+        $settled = 0.0;
+        $items   = [];
+        foreach ($transactions as $t) {
+            $isLate = (float) $t->fine > 0;
+            if (!$isLate) {
+                $settled += (float) $t->amount + (float) $t->discount;
+            }
+
+            $items[] = [
+                'receipt_no'  => $t->payment_group_id ?: $t->id,
+                'date'        => $t->transaction_date->format('d-m-Y'),
+                'cash'        => $isLate ? 0 : (float) $t->amount,
+                'concession'  => (float) $t->discount,
+                'fine'        => (float) $t->fine,
+                'due_after'   => $isLate ? null : max((float) $fee->amount - (float) $fee->discount - $settled, 0),
+                'mode'        => $t->payment_method,
+                'received_by' => $t->user->name ?? '-',
+                'print_url'   => route('fees.collect.receipt', $t->id),
+            ];
+        }
+
+        return response()->json(['receipts' => $items]);
+    }
+    // End Method
+
     // Extend due date of a student's unpaid fees of one month (late fee of that month goes away)
     public function extendDueDate(ExtendFeeDueDateRequest $request, $studentId)
     {

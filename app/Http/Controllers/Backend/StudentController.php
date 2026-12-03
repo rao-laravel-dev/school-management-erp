@@ -956,7 +956,57 @@ class StudentController extends Controller
 
         $student = $enrollment->student;
 
-        return view('admin.students.details_partial', compact('student', 'enrollment'))->render();
+        // Monthly Fee: class ka current monthly structure - discountFor() (SUM, Custom Concession included). Collection concession is NOT part of it
+        $billing    = app(BillingService::class);
+        $monthlyFee = ['items' => [], 'amount' => 0, 'discount' => 0, 'net' => 0];
+        $structures = FeeStructure::with('feeType')
+            ->where('school_class_id', $enrollment->class_id)
+            ->where('academic_year_id', $enrollment->academic_year_id)
+            ->get()
+            ->filter(fn($fs) => $fs->feeType && $fs->feeType->frequency === 'monthly' && !$fs->feeType->is_per_student);
+
+        foreach ($structures as $fs) {
+            $discounts = $billing->activeDiscounts([$student->id], $fs)->get($student->id);
+            $discount  = $billing->discountFor($discounts, $fs);
+            $monthlyFee['items'][]  = ['name' => $fs->feeType->name, 'amount' => (float) $fs->amount, 'discount' => (float) $discount, 'net' => (float) $fs->amount - (float) $discount];
+            $monthlyFee['amount']  += (float) $fs->amount;
+            $monthlyFee['discount'] += (float) $discount;
+            $monthlyFee['net']     += (float) $fs->amount - (float) $discount;
+        }
+
+        // Current Month Fee (this month's rows + voucher): only with fee collection access
+        $currentFees       = null;
+        $currentVoucher    = null;
+        $currentMonthLabel = now()->format('F Y');
+        if (auth()->user()->can('access-fee-collections')) {
+            $month      = now()->format('Y-m');
+            $monthStart = now()->startOfMonth()->toDateString();
+            $monthEnd   = now()->endOfMonth()->toDateString();
+
+            $currentFees = StudentFees::with(['feeType', 'feeAssignment'])
+                ->withSum('transactions as concession_sum', 'discount')
+                ->where('student_id', $student->id)
+                ->where('status', '!=', 'excluded')
+                ->where(function ($q) use ($month, $monthStart, $monthEnd) {
+                    $q->where('period', $month)
+                        ->orWhere(function ($q2) use ($monthStart, $monthEnd) {
+                            $q2->whereNull('period')->whereBetween('due_date', [$monthStart, $monthEnd]);
+                        });
+                })
+                ->orderBy('id')
+                ->get();
+
+            $currentVoucher = FeeVoucher::where('student_id', $student->id)->where('period', $month)->first();
+        }
+
+        // Student Ledger: same statement() as the Student Ledger page, current academic year
+        $ledger = null;
+        if (auth()->user()->can('access-student-ledger')) {
+            $ledger = app(FeeVoucherService::class)->statement($student->id, AcademicYear::where('is_current', 1)->value('id'));
+        }
+
+        // old: compact('student', 'enrollment')
+        return view('admin.students.details_partial', compact('student', 'enrollment', 'monthlyFee', 'currentFees', 'currentVoucher', 'currentMonthLabel', 'ledger'))->render();
     }
 
     // --- 🅰️ EDIT METHOD ---

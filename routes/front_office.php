@@ -344,6 +344,7 @@ Route::middleware(['auth'])->group(function () {
                 Route::get('/collect/get-sections/{classId}', 'getSections')->name('collect.get_sections');
                 Route::get('/collect/{student}', 'show')->name('collect.show');
                 Route::get('/collect/receipt/{transaction}', 'receipt')->name('collect.receipt');
+                Route::get('/collect/{studentFee}/receipts', 'receipts')->whereNumber('studentFee')->name('collect.receipts'); // all receipts of one fee row
             });
         });
         Route::middleware(['can:manage-fee-collections'])->group(function () {

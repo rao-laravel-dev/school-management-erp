@@ -40,7 +40,24 @@
                 <small class="text-uppercase fw-bold text-primary">Fee Information</small>
                 <hr class="my-1">
                 <div class="row mt-1 small">
-                    <div class="col-6">Monthly Fee: <strong class="text-primary">{{ number_format($student->fee_structure ?? 0, 0) }}</strong></div>
+                    {{-- old: <div class="col-6">Monthly Fee: <strong class="text-primary">{{ number_format($student->fee_structure ?? 0, 0) }}</strong></div> --}}
+                    <div class="col-6">Monthly Fee:
+                        @forelse($monthlyFee['items'] as $item)
+                        <strong class="text-primary d-block">
+                            @if($item['discount'] > 0)
+                            Rs {{ number_format($item['amount'], 0) }} - {{ number_format($item['discount'], 0) }} = Rs {{ number_format($item['net'], 0) }}
+                            @else
+                            Rs {{ number_format($item['amount'], 0) }}
+                            @endif
+                            @if(count($monthlyFee['items']) > 1)<small class="text-muted">({{ $item['name'] }})</small>@endif
+                        </strong>
+                        @empty
+                        <strong class="text-muted">No monthly fee structure</strong>
+                        @endforelse
+                        @if(count($monthlyFee['items']) > 1)
+                        <strong class="text-primary d-block">Total: Rs {{ number_format($monthlyFee['net'], 0) }}</strong>
+                        @endif
+                    </div>
                     {{-- old: <div class="col-6">Status: <strong class="text-success">{{ ucfirst($student->status ?? 'Active') }}</strong></div> --}}
                     <div class="col-6">Status:
                         @if((int) $student->status === \App\Models\Student::STATUS_LEFT)
@@ -132,4 +149,120 @@
             </div>
         </div>
     </div>
+
+    {{-- ROW 6: Current Month Fee --}}
+    @can('access-fee-collections')
+    <div class="row g-2 mt-1">
+        <div class="col-12">
+            <div class="alert alert-info p-2 m-0 border-0 shadow-sm">
+                <div class="d-flex justify-content-between align-items-center">
+                    <small class="fw-bold text-uppercase">Current Month Fee ({{ $currentMonthLabel }})</small>
+                    <small>
+                        @if($currentVoucher)
+                        Voucher #{{ $currentVoucher->voucher_no }}
+                        <span class="badge {{ ['paid' => 'bg-success', 'cancelled' => 'bg-secondary'][$currentVoucher->status] ?? 'bg-danger' }}">{{ ucfirst($currentVoucher->status) }}</span>
+                        @else
+                        No voucher
+                        @endif
+                    </small>
+                </div>
+                <hr class="my-1">
+                @if($currentFees && $currentFees->isNotEmpty())
+                <div class="table-responsive">
+                    <table class="table table-sm table-bordered mb-0 small text-nowrap">
+                        <thead>
+                            <tr>
+                                <th>Fee Type</th>
+                                <th class="text-end">Amount</th>
+                                <th class="text-end">Discount</th>
+                                <th class="text-end">Concession</th>
+                                <th class="text-end">Paid</th>
+                                <th class="text-end">Balance</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($currentFees as $f)
+                            <tr>
+                                <td>{{ $f->feeType->name ?? '-' }}@if($f->feeAssignment) - {{ $f->feeAssignment->title }}@endif</td>
+                                <td class="text-end">{{ number_format($f->amount, 2) }}</td>
+                                <td class="text-end">{{ number_format($f->discount, 2) }}</td>
+                                <td class="text-end">{{ number_format($f->concession_total, 2) }}</td>
+                                <td class="text-end">{{ number_format($f->cash_paid, 2) }}</td>
+                                <td class="text-end">{{ number_format($f->amount - $f->discount - $f->paid_amount, 2) }}</td>
+                                <td>
+                                    <span class="badge {{ ['paid' => 'bg-success', 'partial' => 'bg-warning text-dark', 'unpaid' => 'bg-danger'][$f->status] ?? 'bg-secondary' }}">{{ ucfirst($f->status) }}</span>
+                                </td>
+                            </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+                @else
+                <div class="small">No fee generated for {{ $currentMonthLabel }}</div>
+                @endif
+            </div>
+        </div>
+    </div>
+    @endcan
+
+    {{-- ROW 7: Student Ledger --}}
+    @can('access-student-ledger')
+    @if($ledger)
+    <div class="row g-2 mt-1">
+        <div class="col-12">
+            <div class="alert alert-secondary p-2 m-0 border-0 shadow-sm">
+                <div class="d-flex justify-content-between align-items-center">
+                    <small class="fw-bold text-uppercase">Student Ledger{{ $ledger['year'] ? ' (' . $ledger['year']->name . ')' : '' }}</small>
+                    <a href="{{ route('student_ledger.index', ['student_id' => $student->id]) }}" class="small" target="_blank">Open full ledger</a>
+                </div>
+                <hr class="my-1">
+                <div class="table-responsive" style="max-height: 260px; overflow-y: auto;">
+                    <table class="table table-sm table-bordered mb-0 small">
+                        <thead>
+                            <tr>
+                                <th>Date</th>
+                                <th>Description</th>
+                                <th class="text-end">Debit</th>
+                                <th class="text-end">Paid</th>
+                                <th class="text-end">Balance</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if($ledger['opening'] !== null)
+                            <tr>
+                                <td></td>
+                                <td>Opening Balance</td>
+                                <td></td>
+                                <td></td>
+                                <td class="text-end">{{ number_format($ledger['opening'], 2) }}</td>
+                            </tr>
+                            @endif
+                            @forelse($ledger['rows'] as $r)
+                            <tr class="{{ $r->excluded ? 'text-muted' : '' }}">
+                                <td class="text-nowrap">{{ \Carbon\Carbon::parse($r->date)->format('d-m-Y') }}</td>
+                                <td>{{ $r->description }}@if($r->excluded) (Excluded)@elseif($r->type === 'pending_late') (Pending)@endif</td>
+                                <td class="text-end">{{ $r->debit != 0 ? number_format($r->debit, 2) : '' }}</td>
+                                <td class="text-end">{{ $r->paid > 0 ? number_format($r->paid, 2) : '' }}</td>
+                                <td class="text-end">{{ $r->balance !== null ? number_format($r->balance, 2) : '' }}</td>
+                            </tr>
+                            @empty
+                            <tr><td colspan="5" class="text-center">No ledger entries.</td></tr>
+                            @endforelse
+                        </tbody>
+                        <tfoot>
+                            <tr class="fw-bold">
+                                <td colspan="2">Amount {{ number_format($ledger['totals']['amount'], 2) }} | Discount {{ number_format($ledger['totals']['discount'], 2) }}</td>
+                                <td></td>
+                                <td class="text-end">{{ number_format($ledger['totals']['paid'], 2) }}</td>
+                                <td class="text-end">{{ number_format($ledger['totals']['closing'], 2) }}</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+    @endif
+    @endcan
 </div>

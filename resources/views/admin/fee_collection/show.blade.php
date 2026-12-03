@@ -210,6 +210,7 @@
                             @endif
 
                             @if($fee->paid_amount > 0)
+                            {{-- old: single Receipt link to the LAST transaction only
                             @php
                             $lastTxn = $fee->transactions->sortByDesc('id')->first();
                             @endphp
@@ -218,7 +219,10 @@
                                 target="_blank" class="btn btn-outline-primary btn-sm">
                                 <i class="bx bx-receipt"></i> Receipt
                             </a>
-                            @endif
+                            @endif --}}
+                            <button type="button" class="btn btn-outline-primary btn-sm btnReceipts" data-id="{{ $fee->id }}">
+                                <i class="bx bx-receipt"></i> Receipts
+                            </button>
                             @endif
                         </td>
                     </tr>
@@ -377,6 +381,42 @@
     </div>
 </div>
 @endcan
+
+{{-- Receipts of one fee row (installments), loaded by AJAX on every open --}}
+<div class="modal fade" id="receiptsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-success">
+                <h5 class="modal-title text-white">Receipts</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="text-center py-3" id="receiptsLoading"><div class="spinner-border text-success" role="status"></div></div>
+                <div class="table-responsive d-none" id="receiptsWrap">
+                    <table class="table table-sm table-bordered mb-0 text-nowrap">
+                        <thead>
+                            <tr>
+                                <th>Receipt No</th>
+                                <th>Date</th>
+                                <th class="text-end">Cash Paid</th>
+                                <th class="text-end">Concession</th>
+                                <th class="text-end">Fine</th>
+                                <th class="text-end">Due After</th>
+                                <th>Mode</th>
+                                <th>Received By</th>
+                                <th>Print</th>
+                            </tr>
+                        </thead>
+                        <tbody id="receiptsBody"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-danger btn-sm" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
 
 {{-- Payment Modal --}}
 <div class="modal fade" id="payModal" tabindex="-1" aria-hidden="true">
@@ -565,6 +605,52 @@
     }
 
     $(function() {
+        // Receipts modal: all receipts of one fee row, fetched on every open (never stale)
+        $(document).on('click', '.btnReceipts', function() {
+            const feeId = $(this).data('id');
+            $('#receiptsWrap').addClass('d-none');
+            $('#receiptsLoading').removeClass('d-none');
+            $('#receiptsBody').empty();
+            $('#receiptsModal').modal('show');
+
+            $.ajax({
+                url: "{{ url('fees/collect') }}/" + feeId + "/receipts",
+                type: 'GET',
+                success: function(res) {
+                    const money = function(v) {
+                        return parseFloat(v).toFixed(2);
+                    };
+                    const $body = $('#receiptsBody').empty();
+
+                    $.each(res.receipts, function(_, r) {
+                        const $tr = $('<tr>');
+                        $tr.append($('<td>').text(r.receipt_no));
+                        $tr.append($('<td>').text(r.date));
+                        $tr.append($('<td class="text-end">').text(money(r.cash)));
+                        $tr.append($('<td class="text-end">').text(money(r.concession)));
+                        $tr.append($('<td class="text-end">').text(money(r.fine)));
+                        $tr.append($('<td class="text-end">').text(r.due_after === null ? '-' : money(r.due_after)));
+                        $tr.append($('<td>').text(r.mode || '-'));
+                        $tr.append($('<td>').text(r.received_by));
+                        const $a = $('<a target="_blank" class="btn btn-outline-primary btn-sm">').attr('href', r.print_url).text(' Print').prepend('<i class="bx bx-printer"></i>');
+                        $tr.append($('<td>').append($a));
+                        $body.append($tr);
+                    });
+
+                    if (!res.receipts.length) {
+                        $body.append($('<tr>').append($('<td colspan="9" class="text-center">').text('No receipts found.')));
+                    }
+
+                    $('#receiptsLoading').addClass('d-none');
+                    $('#receiptsWrap').removeClass('d-none');
+                },
+                error: function() {
+                    $('#receiptsModal').modal('hide');
+                    toastr.error('Could not load receipts.');
+                }
+            });
+        });
+
         try {
             const savedToast = sessionStorage.getItem('feeCollectToast');
             if (savedToast) {
@@ -779,21 +865,17 @@
             $row.find('.status-cell').html('<span class="badge ' + badgeMap[res.status] + '">' + res.status.charAt(0).toUpperCase() + res.status.slice(1) + '</span>');
 
             // 👇 NAYA CODE — Receipt button add/refresh karna
-            const receiptId = res.receipt_id ?? res.transaction_id;
+            // old: const receiptId = res.receipt_id ?? res.transaction_id; + single Receipt link to the latest receipt (opened only the last one)
+            const receiptId = res.receipt_id || res.transaction_id;
             if (parseFloat(res.paid_amount) > 0 && receiptId) {
-                const receiptUrl = "{{ url('fees/collect/receipt') }}/" + receiptId;
                 const $actionCell = $row.find('td.text-nowrap');
-                const $existingReceiptBtn = $actionCell.find('.btn-outline-primary');
 
-                if ($existingReceiptBtn.length === 0) {
-                    // pehli dafa receipt button add karo
+                // Receipts button (modal loads all receipts of the row by AJAX): add only when missing
+                if ($actionCell.find('.btnReceipts').length === 0) {
                     $actionCell.append(
-                        ' <a href="' + receiptUrl + '" target="_blank" class="btn btn-outline-primary btn-sm">' +
-                        '<i class="bx bx-receipt"></i> Receipt</a>'
+                        ' <button type="button" class="btn btn-outline-primary btn-sm btnReceipts" data-id="' + $row.attr('id').replace('feeRow', '') + '">' +
+                        '<i class="bx bx-receipt"></i> Receipts</button>'
                     );
-                } else {
-                    // 👇 NAYA — already maujood button ka href refresh karo taake naye (latest) transaction/receipt ki taraf point kare
-                    $existingReceiptBtn.attr('href', receiptUrl);
                 }
             }
 
